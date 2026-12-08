@@ -22,7 +22,7 @@ import subprocess
 import sys
 import tempfile
 
-VERSION = "0.12.0-candidate"
+VERSION = "0.12.0"
 GUARD_DIR = ".hybrid-guardian"
 CHECKPOINT_DIR = f"{GUARD_DIR}/checkpoints"
 ONBOARD_DIR = f"{GUARD_DIR}/onboarding"
