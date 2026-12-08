@@ -4,7 +4,7 @@
 
 O **Hybrid Engine** é um framework público e independente de fornecedor para orientar agentes de IA no diagnóstico, na revisão e na evolução de software. Combina um **protocolo portátil** (Codex, Claude Code, ChatGPT com ferramentas, IDEs e outros) com uma **CLI Python opcional** de análise estática e integração controlada com GitHub.
 
-**Versão candidata na PR: `0.12.0`** · Versão publicada na `main`: `0.11.2` · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
+**Versão atual: `0.12.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
 
 > **Importante:** o Hybrid **não é um modelo de IA**, não é plugin nativo, não substitui o raciocínio do agente e não concede automaticamente acesso a código ou sistemas. Um agente precisa de **ferramentas e permissões reais**. Auditorias amplas são **somente leitura por padrão**; correções, PRs, merges e deploys exigem autorização apropriada.
 
@@ -79,7 +79,7 @@ Peça **SHA real, arquivos e linhas relevantes, cobertura, comandos e saídas**,
 
 - **`guided` (Orientado):** orientações para agentes, contexto do projeto e verificador consultivo, sem bloquear PRs por falta de checkpoint.
 - **`protected` (Protegido):** exige onboarding registrado, checkpoint compatível com o diff e atualização de handoff/estado para alterações da aplicação.
-- **`strict` (Rigoroso):** acrescenta `CODEOWNERS` com proprietário obrigatório e impede checkpoins marcados com testes `FAILED` (não prova que testes realmente rodaram).
+- **`strict` (Rigoroso):** acrescenta `CODEOWNERS` com proprietário obrigatório e impede checkpoints marcados com testes `FAILED` (não prova que testes realmente rodaram).
 
 ```bash
 # Requer um checkout Git local do projeto-alvo.
@@ -201,6 +201,9 @@ python3 -m hybrid_engine gh-verify --repo OWNER/REPOSITORY --pr 123
 Essas expressões são **convenções portáteis**, não comandos nativos de todas as plataformas.
 
 ## 🧪 Validação e evidências
+
+**v0.12.0 — Guardian + Checkpoint:** 305 testes Python 3.11 aprovados na [PR #22](https://github.com/americashowspy-create/hybrid-engine/pull/22), incluindo 18 testes específicos do novo recurso; smoke da CLI aprovado no [GitHub Actions](https://github.com/americashowspy-create/hybrid-engine/actions/runs/47970328631). Esse resultado valida o código da PR, não as proteções administrativas de cada repositório-alvo.
+
 
 A `main` pública da **v0.11.2** está no commit [`71b83204135fc2adde959149f20de2bcc98f141a`](https://github.com/americashowspy-create/hybrid-engine/commit/71b83204135fc2adde959149f20de2bcc98f141a).
 
