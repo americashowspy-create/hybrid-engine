@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.12.0] — Guardian + Checkpoint (PR #22)
+
+- Novo módulo opcional `hybrid_engine.guardian`, acessível também por
+  `hybrid guardian`. Não modifica projetos externos sem `--apply`.
+- Instala política local, orientação em `AGENTS.md`/`CLAUDE.md`, documentação
+  de arquitetura/decisões/estado/handoff, workflow GitHub e guia de Rulesets.
+- Três modos: `guided`, `protected` e `strict`; este último requer
+  `--owner @usuario` para gerar regras CODEOWNERS.
+- Onboarding registrado do próximo programador/agente e checkpoint com
+  SHA-256 de arquivos alterados, incluindo remoções, para validação em PR.
+- O gate verifica checkpoint, onboarding e atualização de estado/handoff
+  no modo protegido. No modo rígido, rejeita checkpoint com `tests=FAILED`.
+- Sem overwrites silenciosos; prévia não mutante, proteção contra caminhos
+  simbólicos e limite para arquivos ou mudanças excessivos.
+- **Importante:** proteção real de `main` só após um administrador exigir
+  PR, aprovações e check `guardian-gate` no GitHub. O checkpoint armazena
+  metadados, não cria commit/push ou backup de dados.
+- **VALIDADA NO HEAD DA PR #22:** 305 testes Python 3.11 aprovados no GitHub Actions, incluindo 18 testes novos, com smoke da CLI bem-sucedido ([run #47970328631](https://github.com/americashowspy-create/hybrid-engine/actions/runs/47970328631)). Resultado de CI na main pós-merge ainda não verificado.
+- Recurso instalado no **Hybrid Engine**, mas não aplicado automaticamente
+  em repositórios de terceiros.
+
 ## [0.11.2] — integrada à main (18/11/2026, PR #20)
 
 - `coverage_summary` no `project-audit` com arquivos enumerados,

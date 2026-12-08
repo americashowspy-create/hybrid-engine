@@ -1,0 +1,103 @@
+# Hybrid Guardian + Checkpoint — v0.12.0
+
+O Hybrid Guardian é um **recurso opcional, instalável em qualquer repositório Git local**, para manter a continuidade do projeto quando diferentes programadores e agentes de IA participam do desenvolvimento. O instalador não exige dependências Python externas em tempo de execução; o gate instalado pode ser executado independentemente do checkout do Hybrid Engine.
+
+O componente entrega **três mecanismos complementares**:
+
+- **Anjo da Guarda**: arquivos `AGENTS.md`/`CLAUDE.md` com regras compartilhadas, documentação de arquitetura/decisões/estado, CI de verificação e instruções de proteção da `main`.
+- **Onboarding**: registro de entrada em que um agente declara que recebeu a política e os documentos; o registro aponta para hashes do contexto. Não comprova identidade nem compreensão.
+- **Checkpoint**: JSON versionável que relaciona alterações de uma branch a caminhos e hashes SHA-256 dos seus conteúdos. O gate exige um registro compatível com o estado mais recente da PR, quando o modo é `protected` ou `strict`.
+
+## A. Instalar em um projeto-alvo
+
+```bash
+# Rode na raiz do checkout do Hybrid Engine que já inclui este módulo.
+python3 -m hybrid_engine.guardian init \
+  --target /caminho/repositorio-alvo --mode protected
+
+# Revise a prévia (nenhum arquivo é alterado).
+python3 -m hybrid_engine.guardian init \
+  --target /caminho/repositorio-alvo --mode protected --apply
+```
+
+No modo `strict`, informe também o dono ou equipe da revisão obrigatória:
+
+```bash
+python3 -m hybrid_engine.guardian init \
+  --target /caminho/repositorio-alvo --mode strict \
+  --owner @org/equipe --apply
+```
+
+Para uma branch padrão diferente de `main`, use `--default-branch nome`. O instalador só aceita o **topo de um repositório Git existente**; não cria um repositório remoto nem escreve fora do alvo. Um arquivo existente de nome reservado que tenha conteúdo diferente **bloqueia a instalação** (exceção: adição delimitada de instruções em `AGENTS.md` e `CLAUDE.md`, e inclusão opcional de CODEOWNERS). A opção `--apply` habilita gravação; sem ela, o comando mostra apenas a prévia.
+
+Arquivos criados:
+
+```text
+AGENTS.md                  # seção HYBRID_GUARDIAN delimitada
+CLAUDE.md                  # mesma instrução para agentes compatíveis
+.github/workflows/hybrid-guardian.yml
+.github/CODEOWNERS         # apenas se --owner for informado
+.hybrid-guardian/
+  guardian.py              # gate autocontido: status, checkpoint, verify
+  policy.json
+  README.md
+  GITHUB_SETUP.md
+  context/ARCHITECTURE.md
+  context/DECISIONS.md
+  context/CURRENT_STATE.md
+  context/HANDOFF.md
+  onboarding/              # é criado quando o primeiro agente confirma entrada
+  checkpoints/             # é criado quando o primeiro registro é salvo
+```
+
+**A instalação não confirma a arquitetura real do projeto**. Os documentos são preenchidos com `NOT_VERIFIED` até que o responsável os valide. Um humano ou agente autorizado deve registrar os invariantes de negócios, UI/UX, testes e operação.
+
+## B. O ciclo de trabalho obrigatório
+
+1. Novo agente/colaborador lê os documentos e confirma o commit, branch, restrições e tarefas abertas. Em seguida registra explicitamente a entrada com `python3 .hybrid-guardian/guardian.py onboard --target . --agent "Claude Code" --acknowledge --apply`. O arquivo de onboarding também deve ser versionado na PR.
+2. Cria uma branch isolada. Mudanças em `main` não são necessárias para preparar uma PR.
+3. Documenta alterações e regressões evitadas em `CURRENT_STATE.md` e `HANDOFF.md`.
+4. Registra um checkpoint da diferença em relação à branch principal. Nos modos `protected` e `strict`, o comando recusa criar o checkpoint sem um onboarding novo na branch:
+
+   ```bash
+   python3 .hybrid-guardian/guardian.py checkpoint --target . \
+      --base-ref origin/main --note "Corrigida a ordenação do menu" --tests PASSED --apply
+   ```
+
+5. Executa `git add`, `git commit` e `git push` normalmente. O checkpoint **não faz commit, push, upload ou cópia do código**. Ele contém apenas nomes relativos e hashes dos arquivos modificados, inclusive exclusões, além de nota, status dos testes e referência base.
+6. Antes de integrar, o workflow `guardian-gate` confere se existe **registro novo de onboarding e checkpoint novo na PR** que corresponde ao conjunto atual de arquivos e conteúdos. Se alguém alterou código após o último registro, a PR precisa de novo checkpoint.
+7. A `main` só fica **tecnicamente bloqueada** se o administrador do GitHub configurar o Ruleset exigindo `guardian-gate`, PRs e revisões adequadas; veja `GITHUB_SETUP.md` após instalar.
+
+Teste local:
+
+```bash
+python3 .hybrid-guardian/guardian.py verify --target . --base-ref origin/main
+python3 .hybrid-guardian/guardian.py status --target .
+```
+
+## C. Três níveis
+
+| Nível | Instruções compartilhadas | Checkpoint | CI | Exigência externa |
+| --- | --- | --- | --- | --- |
+| `guided` | Sim | Recomendado | Verifica integridade básica | Nenhuma trava obrigatória é ativada automaticamente |
+| `protected` | Sim | Obrigatório por PR | Bloqueia checkpoints ausentes/desatualizados e handoff/estado não alterados | Ruleset exigindo check e PR |
+| `strict` | Sim | Obrigatório por PR | Mesmas travas; rejeita checkpoint com testes `FAILED` | `--owner` para CODEOWNERS, aprovação de dono, ruleset e proteção de admin |
+
+A verificação automática exige que `HANDOFF.md` e `CURRENT_STATE.md` **sejam alterados na PR** quando há alterações fora da área do Guardian. Ela exige uma declaração de onboarding por PR protegida, mas não consegue provar identidade nem que o conteúdo das notas é verdadeiro ou que um agente leu tudo — isso exige revisão e testes independentes.
+
+## D. O que é e não é obrigatório
+
+**Enforceable:** o gate em CI pode reprovar a PR, e o GitHub Ruleset pode impedir a integração da `main` por usuários sem permissão de bypass. O checkpoint verifica integridade do conjunto de alterações relativamente à base. Um código de saída diferente de zero significa gate bloqueado ou execução inválida.
+
+**Não garantido somente pelo instalador:** leitura de instruções por todos os LLMs/IDE; entendimento semântico; proteção contra um autor que altera o próprio checker; prevenção de edição local ou push em branches alternativas; prevenção de bypass administrativo; backup de bancos, anexos, credenciais, segredos e infraestrutura. Para maior confiabilidade, use `CODEOWNERS` obrigatório para o checker e workflow e considere um verificador hospedado externamente e fixado em SHA confiável, não modificável no mesmo PR.
+
+## E. Validar no Hybrid Engine e controlar instalação externa
+
+O Guardian faz parte do **Hybrid Engine v0.12.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
+
+```bash
+python3 -m unittest discover -s tests -v
+python3 -m hybrid_engine.guardian --help
+```
+
+Antes de aplicar no projeto-alvo, revise a prévia, confira permissões e ative Rulesets somente com autorização do administrador. A PR #22 possui CI completo aprovado com 305 testes no Python 3.11. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.

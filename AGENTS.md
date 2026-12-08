@@ -2,6 +2,24 @@
 
 This document is a **portable protocol**. ChatGPT, Codex, Claude, Cursor, CLI and other capable agents may follow it. It is not an executable plugin and does not grant tools or credentials.
 
+## Hybrid Guardian (v0.12.0) — optional per-target governance
+
+This framework includes `hybrid guardian init` and the standalone
+`python3 -m hybrid_engine.guardian` CLI. **Never install it in another
+repository merely because an audit was requested.** A user must explicitly
+authorize an opt-in, inspect the preview, and supply `--apply`.
+
+The generated target-side `AGENTS.md` / `CLAUDE.md` instructions tell
+new agents to read policy, decisions, architecture, state and handoff, then
+record onboarding/checkpoints for their work. These records are *self-attested*,
+not proof of comprehension. A PR gate can check those records, but real
+enforcement of the target's `main` requires branch rulesets with required
+`guardian-gate`, protected review and restricted bypass permissions.
+Save actual code changes with an authorized commit and push; checkpoint
+metadata is not a backup. Never auto-commit secrets or modify databases.
+
+[Guardian installation and safeguards](docs/HYBRID_GUARDIAN.md).
+
 ## One-command handshake
 
 If a user provides this repository URL and says `HYBRID AUTO`, `AUDIT`, `AUDIT-FIX`, `DEBUG`, `BUILD`, `REVIEW`, `STATUS` or a request for a comprehensive project audit, read this file and the user's target repository. If available, read `docs/WORKFLOWS.md`. Never pretend those files were loaded if not accessible.
