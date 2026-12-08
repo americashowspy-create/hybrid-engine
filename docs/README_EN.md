@@ -2,7 +2,7 @@
 
 **From a plain-language request to a reviewable pull request, with explicit risk and verification gates.**
 
-Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.11.2 on main, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
+Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.12.0 on main, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
 
 **[Português](../README.md)** · [Portable agent protocol](../AGENTS.md) · [ChatGPT AUTO guide](CHATGPT_AUTO.md) · [Security](SECURITY.md) · [Contribution guide](../CONTRIBUTING.md)
 
@@ -46,6 +46,10 @@ may still be `INCOMPLETE`; cross-batch imports, real database state, dynamic
 security tests and application tests are **NOT_VERIFIED**.
 Use `--no-auto-scope` to disable this behavior.
 See [AI agent compatibility and restrictions](AGENT_COMPATIBILITY.md).
+
+## v0.12.0 — optional Guardian and Checkpoint
+
+The Hybrid Guardian can be installed **explicitly** in an authorized local Git repository to provide shared agent instructions, architecture/decision/state handoffs, self-declared agent onboarding, hash-bound change checkpoints and a GitHub PR check. Use `python3 -m hybrid_engine guardian init --target /path/to/project --mode protected` for a read-only preview; add `--apply` to write the reviewed files. Modes: `guided`, `protected`, `strict`; `strict` requires `--owner @user` for CODEOWNERS. **Real enforcement of main requires GitHub rulesets** configured by an administrator, with `guardian-gate` as a required check, protected reviews and bypass restrictions. Checkpoints are metadata: they do not create Git commits, pushes or database backups. [Full guide](HYBRID_GUARDIAN.md).
 
 ## v0.11.2 — coverage and privacy-aware manifests
 
