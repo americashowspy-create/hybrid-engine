@@ -88,6 +88,12 @@ def main(argv: list[str] | None = None) -> int:
     project_parser.add_argument("--include-file-manifest", action="store_true",
                                 help="Opt in to private relative path lists (requires --output)")
 
+    guardian_parser = sub.add_parser(
+        "guardian", help="Opt-in Guardian + Checkpoint for an authorized Git repository")
+    guardian_parser.add_argument(
+        "guardian_args", nargs=argparse.REMAINDER,
+        help="Guardian command and flags: init/onboard/checkpoint/verify/status")
+
     advisor = sub.add_parser("advise", help="Offline implementation review orders from an assessment")
     advisor.add_argument("--report", type=Path, required=True)
     advisor.add_argument("--output", type=Path)
@@ -181,6 +187,10 @@ def main(argv: list[str] | None = None) -> int:
     advice_package.add_argument("--output", required=True, type=Path, help="New private JSON bundle file")
 
     args = parser.parse_args(argv)
+
+    if args.command == "guardian":
+        from .guardian import main as guardian_main
+        return guardian_main(args.guardian_args)
 
     if args.command in ("gh-audit", "gh-propose", "gh-task", "gh-verify", "gh-auto", "gh-workorder", "gh-execute", "gh-agent", "gh-chat-package", "gh-advice-package"):
         try:
