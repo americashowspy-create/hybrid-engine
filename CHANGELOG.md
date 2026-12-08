@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.12.0] — Guardian + Checkpoint (candidata)
+
+- Novo módulo opcional `hybrid_engine.guardian`, acessível também por
+  `hybrid guardian`. Não modifica projetos externos sem `--apply`.
+- Instala política local, orientação em `AGENTS.md`/`CLAUDE.md`, documentação
+  de arquitetura/decisões/estado/handoff, workflow GitHub e guia de Rulesets.
+- Três modos: `guided`, `protected` e `strict`; este último requer
+  `--owner @usuario` para gerar regras CODEOWNERS.
+- Onboarding registrado do próximo programador/agente e checkpoint com
+  SHA-256 de arquivos alterados, incluindo remoções, para validação em PR.
+- O gate verifica checkpoint, onboarding e atualização de estado/handoff
+  no modo protegido. No modo rígido, rejeita checkpoint com `tests=FAILED`.
+- Sem overwrites silenciosos; prévia não mutante, proteção contra caminhos
+  simbólicos e limite para arquivos ou mudanças excessivos.
+- **Importante:** proteção real de `main` só após um administrador exigir
+  PR, aprovações e check `guardian-gate` no GitHub. O checkpoint armazena
+  metadados, não cria commit/push ou backup de dados.
+- Testes locais iniciais: 17 casos passaram em repositórios temporários.
+  A suíte completa e o CI desta versão serão validados nesta PR.
+- Recurso instalado no **Hybrid Engine**, mas não aplicado automaticamente
+  em repositórios de terceiros.
+
 ## [0.11.2] — integrada à main (18/11/2026, PR #20)
 
 - `coverage_summary` no `project-audit` com arquivos enumerados,
