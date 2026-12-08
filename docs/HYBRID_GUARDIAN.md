@@ -1,4 +1,4 @@
-# Hybrid Guardian + Checkpoint — candidato v0.12.0
+# Hybrid Guardian + Checkpoint — v0.12.0
 
 O Hybrid Guardian é um **recurso opcional, instalável em qualquer repositório Git local**, para manter a continuidade do projeto quando diferentes programadores e agentes de IA participam do desenvolvimento. O instalador não exige dependências Python externas em tempo de execução; o gate instalado pode ser executado independentemente do checkout do Hybrid Engine.
 
