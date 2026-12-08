@@ -4,7 +4,7 @@
 
 O **Hybrid Engine** é um framework público e independente de fornecedor para orientar agentes de IA no diagnóstico, na revisão e na evolução de software. Combina um **protocolo portátil** (Codex, Claude Code, ChatGPT com ferramentas, IDEs e outros) com uma **CLI Python opcional** de análise estática e integração controlada com GitHub.
 
-**Versão atual: `0.11.2`** · Branch `main` · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
+**Versão candidata na PR: `0.12.0`** · Versão publicada na `main`: `0.11.2` · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
 
 > **Importante:** o Hybrid **não é um modelo de IA**, não é plugin nativo, não substitui o raciocínio do agente e não concede automaticamente acesso a código ou sistemas. Um agente precisa de **ferramentas e permissões reais**. Auditorias amplas são **somente leitura por padrão**; correções, PRs, merges e deploys exigem autorização apropriada.
 
@@ -73,10 +73,39 @@ Peça **SHA real, arquivos e linhas relevantes, cobertura, comandos e saídas**,
 
 [Guia para iniciantes](docs/COMECE_AQUI.md) · [Prompt genérico para sites e repositórios](docs/AGENT_COMPATIBILITY.md) · [Exemplos de tarefas](docs/EXEMPLOS_DE_COMANDOS.md).
 
+## 🛡️ Hybrid Guardian + Checkpoint (v0.12.0 candidata)
+
+**Nova opção de governança para qualquer repositório Git sob sua autorização**, incluindo projetos existentes, sem instalar nada automaticamente nos projetos externos. O Guardian pode instalar um protocolo com três níveis:
+
+- **`guided` (Orientado):** orientações para agentes, contexto do projeto e verificador consultivo, sem bloquear PRs por falta de checkpoint.
+- **`protected` (Protegido):** exige onboarding registrado, checkpoint compatível com o diff e atualização de handoff/estado para alterações da aplicação.
+- **`strict` (Rigoroso):** acrescenta `CODEOWNERS` com proprietário obrigatório e impede checkpoins marcados com testes `FAILED` (não prova que testes realmente rodaram).
+
+```bash
+# Requer um checkout Git local do projeto-alvo.
+# Sem --apply, somente prévia: nenhum arquivo é alterado.
+python3 -m hybrid_engine guardian init --target /meu/projeto --mode protected
+
+# Aplicar somente após revisar a prévia:
+python3 -m hybrid_engine guardian init --target /meu/projeto --mode protected --apply
+
+# No próprio repositório-alvo: admitir agente e registrar mudança.
+python3 .hybrid-guardian/guardian.py onboard --target . --agent "Codex" --acknowledge --apply
+python3 .hybrid-guardian/guardian.py checkpoint --target . --base-ref origin/main --note "Mudança revisada" --tests NOT_RUN --apply
+python3 .hybrid-guardian/guardian.py verify --target . --base-ref origin/main
+```
+
+A instalação adiciona arquivos `AGENTS.md`/`CLAUDE.md` ou seções marcadas, política, documentos de arquitetura, decisões, estado, handoff, script autônomo e workflow de CI. **Não sobrescreve** arquivos preexistentes sem consentimento: conflitos bloqueiam a instalação.
+
+**A proteção obrigatória da `main` depende do administrador configurar no GitHub Rulesets/Branch protection** o status check `guardian-gate`, aprovação de PR e proteção de `CODEOWNERS` quando aplicável. Um programador pode ignorar instruções locais; quem tiver permissão de bypass pode alterar a governança. Em `protected` sem proprietário de confiança, um autor de PR também poderia modificar o checker; use `strict --owner @usuario` e revisão protegida para maior rigor. Checkpoints são **metadados e hashes**, não commits, push automático nem backups do banco: faça commit e push conscientemente, sem incluir segredos.
+
+[Guia completo, instalação, limites e desinstalação](docs/HYBRID_GUARDIAN.md).
+
 ## ✨ O que já funciona
 
 | Recurso | O que entrega |
 | --- | --- |
+| **Guardian + Checkpoint (v0.12.0)** | Instalador opt-in para protocolo de agentes, checkpoint com hashes, histórico de handoff e verificação de PR com proteção de branch configurada separadamente. |
 | **`project-audit`** | Relatório JSON somente leitura combinando Assessment e Advisor; não executa scripts do projeto-alvo. |
 | **Auditoria automática de projetos grandes (v0.11.1)** | Segunda análise em lotes **exatos de até 250 arquivos**, até **16 lotes / 4.000 arquivos elegíveis atribuídos**, quando a primeira leitura alcança o teto. |
 | **Resumo de cobertura (v0.11.2)** | `coverage_summary` informa arquivos enumerados, elegíveis, atribuídos, pendentes, descartados e contagens efetivamente examinadas pelos scanners. |
