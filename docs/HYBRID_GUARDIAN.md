@@ -2,7 +2,7 @@
 
 O Hybrid Guardian é um **recurso opcional, instalável em qualquer repositório Git local**, para manter a continuidade do projeto quando diferentes programadores e agentes de IA participam do desenvolvimento. O instalador não exige dependências Python externas em tempo de execução; o gate instalado pode ser executado independentemente do checkout do Hybrid Engine.
 
-O componente entrega **dois mecanismos distintos**:
+O componente entrega **três mecanismos complementares**:
 
 - **Anjo da Guarda**: arquivos `AGENTS.md`/`CLAUDE.md` com regras compartilhadas, documentação de arquitetura/decisões/estado, CI de verificação e instruções de proteção da `main`.
 - **Onboarding**: registro de entrada em que um agente declara que recebeu a política e os documentos; o registro aponta para hashes do contexto. Não comprova identidade nem compreensão.
@@ -91,13 +91,13 @@ A verificação automática exige que `HANDOFF.md` e `CURRENT_STATE.md` **sejam 
 
 **Não garantido somente pelo instalador:** leitura de instruções por todos os LLMs/IDE; entendimento semântico; proteção contra um autor que altera o próprio checker; prevenção de edição local ou push em branches alternativas; prevenção de bypass administrativo; backup de bancos, anexos, credenciais, segredos e infraestrutura. Para maior confiabilidade, use `CODEOWNERS` obrigatório para o checker e workflow e considere um verificador hospedado externamente e fixado em SHA confiável, não modificável no mesmo PR.
 
-## E. Integrar ao Hybrid Engine sem tocar em projetos externos
+## E. Validar no Hybrid Engine e controlar instalação externa
 
-Este pacote de candidata contém novos arquivos sob `hybrid_engine/`, `tests/` e `docs/`, **sem sobrescrever as versões existentes**. Execute na raiz do Hybrid Engine:
+O Guardian faz parte do **Hybrid Engine v0.12.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 -m hybrid_engine.guardian --help
 ```
 
-Reveja o diff, crie PR Draft e aceite o merge somente após CI e revisão. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.
+Antes de aplicar no projeto-alvo, revise a prévia, confira permissões e ative Rulesets somente com autorização do administrador. A PR #22 possui CI completo aprovado com 305 testes no Python 3.11. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.
