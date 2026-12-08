@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.12.0] — Guardian + Checkpoint (candidata)
+## [0.12.0] — Guardian + Checkpoint (PR #22)
 
 - Novo módulo opcional `hybrid_engine.guardian`, acessível também por
   `hybrid guardian`. Não modifica projetos externos sem `--apply`.
@@ -17,8 +17,7 @@
 - **Importante:** proteção real de `main` só após um administrador exigir
   PR, aprovações e check `guardian-gate` no GitHub. O checkpoint armazena
   metadados, não cria commit/push ou backup de dados.
-- Testes locais iniciais: 17 casos passaram em repositórios temporários.
-  A suíte completa e o CI desta versão serão validados nesta PR.
+- **VALIDADA NO HEAD DA PR #22:** 305 testes Python 3.11 aprovados no GitHub Actions, incluindo 18 testes novos, com smoke da CLI bem-sucedido ([run #47970328631](https://github.com/americashowspy-create/hybrid-engine/actions/runs/47970328631)). Resultado de CI na main pós-merge ainda não verificado.
 - Recurso instalado no **Hybrid Engine**, mas não aplicado automaticamente
   em repositórios de terceiros.
 
