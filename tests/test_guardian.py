@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from hybrid_engine.cli import main as cli_main
 from hybrid_engine.guardian import (GuardianError, install, main, save_checkpoint, onboard,
                                     status, verify, GUARD_SCRIPT, CHECKPOINT_DIR)
 
@@ -214,6 +215,17 @@ class GuardianTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout)["mode"], "protected")
+
+    def test_public_cli_guardian_integration(self):
+        self.install(apply=True)
+        with contextlib.redirect_stdout(io.StringIO()) as stdout:
+            code = cli_main(["guardian", "status", "--target", str(self.root)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())["mode"], "protected")
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                cli_main(["guardian", "init", "--help"])
+        self.assertEqual(raised.exception.code, 0)
 
     def test_cli_status_and_invalid_note(self):
         self.setup_feature()
