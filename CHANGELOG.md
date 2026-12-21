@@ -1,5 +1,16 @@
 # Changelog
 
+## [Não lançado] — Guardian `finish` e `merge`
+
+- `guardian finish`: checkpoint, verificação e commit em um passo, só em branch de
+  trabalho. Sem `--apply`, apenas prévia. Recusa conflitos, nomes típicos de
+  arquivos de segredo e arquivos não rastreados sem `--include-untracked`. Se o
+  gate reprovar, não deixa checkpoint nem commit. Nunca faz push.
+- `guardian merge`: integra uma PR somente se `guardian-gate` e os demais checks do
+  commit exato estiverem verdes. Usa o `gh` autenticado do usuário e exige `--apply`.
+  Não impede merge pelo site do GitHub; para isso continua necessário o Ruleset.
+- Correção: falha do git ao listar alterações agora gera `ERROR` com código 2, em vez de traceback.
+
 ## [0.12.0] — Guardian + Checkpoint (PR #22)
 
 - Novo módulo opcional `hybrid_engine.guardian`, acessível também por

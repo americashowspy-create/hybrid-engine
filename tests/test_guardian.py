@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from hybrid_engine.cli import main as cli_main
 from hybrid_engine.guardian import (GuardianError, install, main, save_checkpoint, onboard,
-                                    status, verify, GUARD_SCRIPT, CHECKPOINT_DIR)
+                                    finish, merge, status, verify, GUARD_SCRIPT, CHECKPOINT_DIR)
 
 
 def git(root, *args):
@@ -234,6 +234,135 @@ class GuardianTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue())["status"], "INSTALLED")
         with self.assertRaisesRegex(GuardianError, "cannot be empty"):
             save_checkpoint(str(self.root), self.base, "   ")
+
+    def ready_feature(self):
+        """Guardian already on main; feature branch with docs, onboarding and a change."""
+        self.install(apply=True)
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-m", "guardian")
+        git(self.root, "branch", "-f", "main", "HEAD")
+        onboard(str(self.root), agent="Codex", acknowledge=True, apply=True)
+        (self.root / "app.py").write_text("print('new')\n")
+        for name in ("HANDOFF.md", "CURRENT_STATE.md"):
+            with (self.root / ".hybrid-guardian/context" / name).open("a") as out:
+                out.write("updated\n")
+
+    def checkpoints(self):
+        return list((self.root / CHECKPOINT_DIR).glob("*.json"))
+
+    def test_finish_preview_then_commit_then_up_to_date(self):
+        self.ready_feature()
+        before = git(self.root, "status", "--porcelain")
+        self.assertEqual(finish(str(self.root), "main", "change")["status"], "PREVIEW")
+        self.assertEqual(git(self.root, "status", "--porcelain"), before)
+        done = finish(str(self.root), "main", "change", tests="PASSED", message="feat: x", apply=True)
+        self.assertEqual(done["status"], "COMMITTED")
+        self.assertEqual(git(self.root, "status", "--porcelain"), "")
+        self.assertEqual(git(self.root, "log", "-1", "--format=%s"), "feat: x")
+        self.assertEqual(verify(str(self.root), "main", ci=True)["status"], "PASSED")
+        self.assertEqual(finish(str(self.root), "main", "again", apply=True)["status"], "UP_TO_DATE")
+
+    def test_finish_refreshes_checkpoint_after_merging_main(self):
+        self.ready_feature()
+        finish(str(self.root), "main", "change", apply=True)
+        git(self.root, "checkout", "main")
+        (self.root / "app.py").write_text("print('old')\n# main\n")
+        git(self.root, "commit", "-am", "main moved")
+        git(self.root, "checkout", "feature/demo")
+        subprocess.run(["git", "-C", str(self.root), "merge", "main"], capture_output=True)
+        with self.assertRaisesRegex(GuardianError, "conflicts"):
+            finish(str(self.root), "main", "merge", apply=True)
+        (self.root / "app.py").write_text("print('new')\n# main\n")
+        git(self.root, "add", "app.py")
+        self.assertEqual(finish(str(self.root), "main", "merge", apply=True)["status"], "COMMITTED")
+
+    def test_finish_blocked_gate_leaves_nothing_behind(self):
+        self.ready_feature()
+        git(self.root, "checkout", "--", ".hybrid-guardian/context/HANDOFF.md")
+        before = (git(self.root, "status", "--porcelain"), git(self.root, "rev-parse", "HEAD"))
+        self.assertEqual(finish(str(self.root), "main", "x", apply=True)["status"], "BLOCKED")
+        self.assertEqual(self.checkpoints(), [])
+        self.assertEqual((git(self.root, "status", "--porcelain"), git(self.root, "rev-parse", "HEAD")), before)
+
+    def test_finish_refuses_untracked_secrets_and_default_branch(self):
+        self.ready_feature()
+        (self.root / "extra.mp3").write_text("x")
+        with self.assertRaisesRegex(GuardianError, "extra.mp3"):
+            finish(str(self.root), "main", "x", apply=True)
+        (self.root / ".env.production").write_text("x")
+        with self.assertRaisesRegex(GuardianError, "secret"):
+            finish(str(self.root), "main", "x", include_untracked=True, apply=True)
+        (self.root / ".env.production").rename(self.root / ".env.example")
+        self.assertEqual(finish(str(self.root), "main", "x", include_untracked=True, apply=True)["status"],
+                         "COMMITTED")
+        git(self.root, "checkout", "main")
+        with self.assertRaisesRegex(GuardianError, "feature branch"):
+            finish(str(self.root), "main", "x", apply=True)
+
+    def test_finish_detects_hook_that_rewrites_files(self):
+        self.ready_feature()
+        hook = self.root / ".git/hooks/pre-commit"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\necho '# hook' >> app.py\ngit add app.py\n")
+        hook.chmod(0o755)
+        self.assertEqual(finish(str(self.root), "main", "x", apply=True)["status"], "BLOCKED")
+
+    def fake_github(self, **changes):
+        sha = "a" * 40
+        gate = {"name": "guardian-gate", "status": "completed", "conclusion": "success",
+                "app": {"slug": "github-actions"}}
+        gate.update(changes.pop("gate", {}))
+        pr = {"state": "open", "draft": False, "mergeable": True,
+              "base": {"ref": "main"}, "head": {"sha": sha}, **changes}
+        calls = []
+
+        def api(path, *args):
+            calls.append((path, args))
+            if path.endswith("/merge"):
+                return {"merged": True, "sha": "b" * 40}
+            if "/check-runs" in path:
+                return {"total_count": 1, "check_runs": [gate]}
+            if path.endswith("/status"):
+                return {"total_count": 0, "state": "pending"}
+            return pr
+        return calls, patch("hybrid_engine.guardian._gh_api", side_effect=api)
+
+    def test_merge_needs_green_gate_and_apply_and_pins_sha(self):
+        self.install(apply=True)
+        calls, api = self.fake_github()
+        with api:
+            self.assertEqual(merge(str(self.root), 7, "o/r")["status"], "READY")
+            self.assertFalse(any(path.endswith("/merge") for path, _ in calls))
+            self.assertEqual(merge(str(self.root), 7, "o/r", apply=True)["status"], "MERGED")
+        self.assertIn("sha=" + "a" * 40, calls[-1][1])
+
+    def test_merge_blocks_every_unsafe_state(self):
+        self.install(apply=True)
+        for bad in ({"gate": {"status": "in_progress", "conclusion": None}},
+                    {"gate": {"conclusion": "failure"}}, {"gate": {"conclusion": "skipped"}},
+                    {"gate": {"name": "other"}}, {"gate": {"app": {"slug": "impostor"}}},
+                    {"draft": True}, {"mergeable": None}, {"state": "closed"},
+                    {"base": {"ref": "dev"}}):
+            with self.subTest(bad=bad):
+                calls, api = self.fake_github(**bad)
+                with api:
+                    self.assertEqual(merge(str(self.root), 7, "o/r", apply=True)["status"], "BLOCKED")
+                self.assertFalse(any(path.endswith("/merge") for path, _ in calls))
+
+    def test_git_failure_while_listing_changes_is_a_clean_error(self):
+        self.setup_feature()
+        real = subprocess.run
+
+        def broken(cmd, **kwargs):
+            if "diff" in cmd:
+                if kwargs.get("check"):
+                    raise subprocess.CalledProcessError(128, cmd)
+                return subprocess.CompletedProcess(cmd, 128, b"", b"")
+            return real(cmd, **kwargs)
+        from hybrid_engine.guardian import _all_changed_paths
+        with patch("hybrid_engine.guardian.subprocess.run", side_effect=broken):
+            with self.assertRaisesRegex(GuardianError, "changed paths"):
+                _all_changed_paths(self.root, "main", ci=False)
 
 
 if __name__ == "__main__":
