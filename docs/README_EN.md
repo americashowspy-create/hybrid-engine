@@ -2,7 +2,7 @@
 
 **From a plain-language request to a reviewable pull request, with explicit risk and verification gates.**
 
-Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.15.0, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
+Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.16.0, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
 
 **[Português](../README.md)** · [Portable agent protocol](../AGENTS.md) · [ChatGPT AUTO guide](CHATGPT_AUTO.md) · [Security](SECURITY.md) · [Contribution guide](../CONTRIBUTING.md)
 
@@ -35,6 +35,13 @@ Report blocked permissions and missing tools explicitly.
 ```
 
 A URL grants neither execution tools nor repository access. Read-only integrations cannot create PRs by themselves. This protocol does **not** mean every agent platform has completed independent integration testing.
+
+## v0.16.0 — simpler to use
+
+- **`hybrid check --target PATH`** is the single entry point: health score, priorities and a brief project map in one read-only answer. Low-priority items are shown as counts; `--full` lists them. Files written with `--summary` stay complete.
+- **`AGENTS.md`** is now one page organised by task instead of by release.
+- **Guardian 0.16.0:** state and handoff are updated in the task's own PR; no follow-up PR just to record a merge.
+- A dependency lockfile over the size limit no longer marks an audit `INCOMPLETE`.
 
 ## v0.15.0 — hygiene, performance, architecture map, health score, new projects
 

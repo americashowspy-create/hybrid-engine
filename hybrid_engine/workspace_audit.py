@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .assessment import MAX_BYTES, MAX_FILES, SCAN_NAMES, _inventory, assess_project
 from .advisor import advise
-from .audit import SCANNABLE, SKIP_DIRS
+from .audit import LOCKFILES, SCANNABLE, SKIP_DIRS
 from .db_guard import MAX_FILES as DB_MAX_FILES, _candidate as db_candidate
 from .enumeration import enumerate_tree
 from .source_io import SourceReader
@@ -38,7 +38,7 @@ def eligible_inventory(target: Path) -> tuple:
         if name.startswith(".env") and not db_candidate(path):
             excluded_secret_env += 1
             continue
-        if (path.suffix.lower() not in SCANNABLE
+        if name in LOCKFILES or (path.suffix.lower() not in SCANNABLE
                 and path.suffix.lower() not in {".toml", ".prisma", ".rules"}
                 and name not in SCAN_NAMES and not db_candidate(path)):
             continue

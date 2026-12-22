@@ -1,4 +1,4 @@
-# Hybrid Guardian + Checkpoint — v0.15.0
+# Hybrid Guardian + Checkpoint — v0.16.0
 
 O Hybrid Guardian é um **recurso opcional, instalável em qualquer repositório Git local**, para manter a continuidade do projeto quando diferentes programadores e agentes de IA participam do desenvolvimento. O instalador não exige dependências Python externas em tempo de execução; o gate instalado pode ser executado independentemente do checkout do Hybrid Engine.
 
@@ -98,6 +98,8 @@ Desde a v0.14.0 o `finish`:
 
 Sem `--push`, o `finish` não envia nada.
 
+**Registre a mudança, não a burocracia dela (v0.16.0).** `CURRENT_STATE.md` e `HANDOFF.md` são atualizados **na própria PR da tarefa**, descrevendo o que mudou e por quê. Não escreva número de PR nem "aguardando merge" neles, e não abra uma segunda PR só para registrar que a primeira foi integrada: o Git já guarda isso (`git log`, `history`). Uma PR por tarefa. Projetos que adotaram uma regra própria de registro continuam com ela até o responsável decidir mudar.
+
 ```bash
 python3 .hybrid-guardian/guardian.py finish --target . --base-ref origin/main \
    --note "Corrigida a ordenação do menu" --update-docs --run-tests --push --apply
@@ -167,11 +169,11 @@ A verificação automática exige que `HANDOFF.md` e `CURRENT_STATE.md` **sejam 
 
 ## E. Validar no Hybrid Engine e controlar instalação externa
 
-O Guardian faz parte do **Hybrid Engine v0.15.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
+O Guardian faz parte do **Hybrid Engine v0.16.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 -m hybrid_engine.guardian --help
 ```
 
-Antes de aplicar no projeto-alvo, revise a prévia, confira permissões e ative Rulesets somente com autorização do administrador. A PR #22 (v0.12.0) teve CI completo aprovado com 305 testes no Python 3.11; a v0.14.0 foi validada localmente com 348 testes em Python 3.11, 3.12 e 3.13, incluindo a atualização de um projeto com Guardian 0.13.0; a v0.15.0, com 376 testes nas mesmas versões, incluindo a atualização a partir da 0.14.0. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.
+Antes de aplicar no projeto-alvo, revise a prévia, confira permissões e ative Rulesets somente com autorização do administrador. A PR #22 (v0.12.0) teve CI completo aprovado com 305 testes no Python 3.11; a v0.14.0 foi validada localmente com 348 testes em Python 3.11, 3.12 e 3.13, incluindo a atualização de um projeto com Guardian 0.13.0; a v0.15.0, com 376 testes nas mesmas versões, incluindo a atualização a partir da 0.14.0; a v0.16.0, com 382 testes, incluindo a atualização a partir da 0.15.0. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.

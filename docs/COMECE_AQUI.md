@@ -1,4 +1,4 @@
-# Comece aqui — Hybrid Engine v0.15.0
+# Comece aqui — Hybrid Engine v0.16.0
 
 Guia para quem quer testar o Hybrid Engine público **sem precisar entender a implementação em Python**.
 
@@ -117,10 +117,10 @@ Sim. Com **Python 3.11+**, clone este repositório localmente (respeitando suas 
 ```bash
 python3 -m pip install .
 hybrid --version
-hybrid project-audit --target /caminho/do/projeto --format markdown
+hybrid check --target /caminho/do/projeto
 ```
 
-O último comando imprime um **resumo em português**, com a **nota de saúde** por área e os itens agrupados em "Corrigir primeiro", "Corrigir depois" e "Manutenção". Ele só lê os arquivos; não altera nada.
+O último comando é o **único que você precisa decorar**. Ele imprime um **resumo em português**, com a **nota de saúde** por área, os itens agrupados em "Corrigir primeiro" e "Corrigir depois", a manutenção de prioridade baixa em uma linha (use `--full` para a lista) e um resumo do mapa do projeto. Ele só lê os arquivos; não altera nada.
 
 Dois comandos complementares, também somente leitura: `hybrid map --target /caminho/do/projeto` mostra o desenho do projeto, e `hybrid health --target /caminho/do/projeto --history ~/hybrid-historico/projeto.json` grava a nota para você comparar depois. Veja [Qualidade e nota de saúde](QUALIDADE.md). Veja [o que é detectado e como marcar um falso positivo](DETECCAO.md).
 

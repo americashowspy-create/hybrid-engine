@@ -35,7 +35,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "0.15.0"
+VERSION = "0.16.0"
 GUARD_DIR = ".hybrid-guardian"
 CHECKPOINT_DIR = f"{GUARD_DIR}/checkpoints"
 ONBOARD_DIR = f"{GUARD_DIR}/onboarding"
@@ -166,6 +166,8 @@ Before proposing or editing code in this repository:
    that checkpoint alongside the reviewed change. Repeat after further edits.
    `python3 {GUARD_SCRIPT} finish --target . --base-ref origin/main --note "what changed" --update-docs`
    previews all of that in one step and lists everything still missing.
+   Record what changed and why, not PR numbers or "merge pending". Do not open
+   a follow-up PR only to record that a PR was merged: Git already records it.
 6. Run safe tests when authorized; report PASSED/FAILED/NOT_RUN without guessing.
 7. Never commit secrets, run unknown scripts, publish private code, bypass a gate,
    merge, or deploy without the corresponding authorization.

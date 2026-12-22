@@ -5,7 +5,7 @@ import hashlib
 import html
 from pathlib import Path
 
-from .audit import SCANNABLE, SKIP_DIRS, scan
+from .audit import LOCKFILES, SCANNABLE, SKIP_DIRS, scan
 from .db_guard import scan_database, scan_rls_coverage
 from .env_guard import scan_env_exposure
 from .archmap import build_map
@@ -217,6 +217,8 @@ def _inventory(root: Path, tree: Enumeration, *,
         if name.startswith(".env"):
             ignored_sensitive += 1
             continue
+        if name in LOCKFILES:
+            continue  # Presence is read by the package checks; an oversized lockfile is not a coverage gap.
         suffix = path.suffix.lower()
         if suffix not in SCANNABLE and suffix not in {".toml", ".prisma", ".rules"} and name not in SCAN_NAMES:
             continue
