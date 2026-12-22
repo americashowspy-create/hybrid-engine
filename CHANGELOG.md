@@ -1,6 +1,13 @@
 # Changelog
 
-## [Não lançado] — Guardian `finish` e `merge`
+## [0.13.0] — Guardian `finish`, `merge` e `upgrade`
+
+- `guardian upgrade`: atualiza num projeto apenas os arquivos do próprio Guardian
+  (script, workflow, guias, seção marcada em `AGENTS.md`/`CLAUDE.md` e versão na
+  política). Não toca em `context/`, checkpoints, onboarding, modo nem `CODEOWNERS`.
+  Arquivo alterado pelo projeto bloqueia a atualização, salvo `--replace-customized`.
+- Novo `.hybrid-guardian/manifest.json` com hashes dos arquivos instalados, para
+  detectar essas alterações. A 0.12.0 é reconhecida por hashes embutidos.
 
 - `guardian finish`: checkpoint, verificação e commit em um passo, só em branch de
   trabalho. Sem `--apply`, apenas prévia. Recusa conflitos, nomes típicos de

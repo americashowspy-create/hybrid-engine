@@ -2,7 +2,7 @@
 
 This document is a **portable protocol**. ChatGPT, Codex, Claude, Cursor, CLI and other capable agents may follow it. It is not an executable plugin and does not grant tools or credentials.
 
-## Hybrid Guardian (v0.12.0) — optional per-target governance
+## Hybrid Guardian (v0.13.0) — optional per-target governance
 
 This framework includes `hybrid guardian init` and the standalone
 `python3 -m hybrid_engine.guardian` CLI. **Never install it in another

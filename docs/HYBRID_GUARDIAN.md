@@ -1,4 +1,4 @@
-# Hybrid Guardian + Checkpoint — v0.12.0
+# Hybrid Guardian + Checkpoint — v0.13.0
 
 O Hybrid Guardian é um **recurso opcional, instalável em qualquer repositório Git local**, para manter a continuidade do projeto quando diferentes programadores e agentes de IA participam do desenvolvimento. O instalador não exige dependências Python externas em tempo de execução; o gate instalado pode ser executado independentemente do checkout do Hybrid Engine.
 
@@ -88,6 +88,17 @@ python3 .hybrid-guardian/guardian.py merge --target . --pr 12
 
 O `finish` nunca faz push. Arquivos novos exigem `--include-untracked`, e nomes típicos de segredo (`.env`, `*.pem`, `*.key`) são recusados; isso **não** examina o conteúdo dos arquivos. O `merge` exige o GitHub CLI (`gh`) autenticado, PR fora de rascunho e todos os checks verdes no commit exato. Ele é um atalho seguro, **não uma trava**: quem usar o botão do GitHub passa por fora, a menos que exista um Ruleset.
 
+### Atualizar um projeto que já usa o Guardian
+
+A partir de um clone atualizado do Hybrid Engine, numa branch de trabalho do projeto-alvo:
+
+```bash
+# Prévia; acrescente --apply para gravar.
+python3 -m hybrid_engine guardian upgrade --target /meu/projeto
+```
+
+O `upgrade` troca somente os arquivos do Guardian. Contexto, decisões, checkpoints, onboarding, modo e `CODEOWNERS` ficam intactos. Se o projeto editou algum arquivo do Guardian, o resultado é `BLOCKED` com a lista; use `--replace-customized` só depois de revisar. Em seguida, faça o onboarding, revise o `git diff`, rode `finish` e abra a PR.
+
 ## C. Três níveis
 
 | Nível | Instruções compartilhadas | Checkpoint | CI | Exigência externa |
@@ -106,7 +117,7 @@ A verificação automática exige que `HANDOFF.md` e `CURRENT_STATE.md` **sejam 
 
 ## E. Validar no Hybrid Engine e controlar instalação externa
 
-O Guardian faz parte do **Hybrid Engine v0.12.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
+O Guardian faz parte do **Hybrid Engine v0.13.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
 
 ```bash
 python3 -m unittest discover -s tests -v
