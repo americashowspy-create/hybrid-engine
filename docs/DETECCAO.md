@@ -1,8 +1,8 @@
-# Detecção, exceções e relatório legível — v0.14.0
+# Detecção, exceções e relatório legível — v0.15.0
 
 Este guia descreve o que a auditoria estática procura, como marcar um falso positivo com justificativa e como obter o resumo em português.
 
-[Voltar à página principal](../README.md) · [Auditoria multidimensional](PROJECT_AUDIT.md) · [Documentação técnica](ASSESSMENT.md) · [DB Guard](DB_GUARD.md)
+[Voltar à página principal](../README.md) · [Saneamento, rapidez e nota de saúde](QUALIDADE.md) · [Auditoria multidimensional](PROJECT_AUDIT.md) · [Documentação técnica](ASSESSMENT.md) · [DB Guard](DB_GUARD.md)
 
 > Todo achado é um **indício** de leitura estática, com confiança `suspected`. Nada é executado, nenhum banco é consultado e nenhum valor encontrado é copiado para o relatório.
 
@@ -58,7 +58,7 @@ O arquivo `.env` **nunca é aberto**. A verificação lê apenas o índice do Gi
 | `RLS_DISABLED`, `PERMISSIVE_SQL_POLICY`, `PUBLIC_PRIVILEGED_CONFIG`, `FIREBASE_OPEN_RULE` | Já existentes; ver [DB Guard](DB_GUARD.md) |
 | `MONEY_FLOAT`, `TIMESTAMP_NO_TZ`, `DESTRUCTIVE_MIGRATION`, `HIGH_OFFSET` | Já existentes |
 
-`TABLE_WITHOUT_RLS` lê todos os arquivos `.sql` dentro de uma pasta `supabase/`, independentemente do limite de 250 arquivos por lote, e desconta tabelas que foram removidas depois. Se algum desses arquivos não puder ser lido, a verificação fica `INCOMPLETE` e não acusa nada, para não gerar falso alarme. O resultado descreve as **migrações**, não o banco em produção.
+`TABLE_WITHOUT_RLS` lê todos os arquivos `.sql` dentro de uma pasta `supabase/`, independentemente do limite de 250 arquivos por lote, e desconta tabelas que foram removidas depois. Se algum desses arquivos não puder ser lido, a verificação fica `INCOMPLETE` e não acusa nada, para não gerar falso alarme. Desde a v0.15.0, RLS ativado por laço em PL/pgSQL (`EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t)`) é reconhecido: as tabelas citadas como texto no mesmo arquivo contam como protegidas, e um laço sobre o catálogo (`pg_tables`) cobre todas. O resultado descreve as **migrações**, não o banco em produção.
 
 ### Código arriscado
 
@@ -104,6 +104,7 @@ Crie `.hybrid-ignore.json` na raiz do projeto auditado:
 
 Regras de segurança do próprio mecanismo:
 
+- O mesmo arquivo vale para o gate de credenciais do Guardian (v0.15.0), que bloqueia um PR quando a mudança adiciona uma credencial.
 - O achado ignorado **não some**. Ele vai para a lista `suppressed` do JSON e para a seção **Ignorados com justificativa** do resumo, com contagem.
 - Uma entrada sem justificativa, com caminho inválido ou do tipo "todas as regras em todos os arquivos" é **recusada** e contada em `suppressions.invalid_entries`.
 - Um arquivo malformado é reportado como `INVALID` e nenhuma exceção é aplicada.

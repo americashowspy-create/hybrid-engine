@@ -2,7 +2,7 @@
 
 **From a plain-language request to a reviewable pull request, with explicit risk and verification gates.**
 
-Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.14.0, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
+Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.15.0, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
 
 **[Português](../README.md)** · [Portable agent protocol](../AGENTS.md) · [ChatGPT AUTO guide](CHATGPT_AUTO.md) · [Security](SECURITY.md) · [Contribution guide](../CONTRIBUTING.md)
 
@@ -35,6 +35,17 @@ Report blocked permissions and missing tools explicitly.
 ```
 
 A URL grants neither execution tools nor repository access. Read-only integrations cannot create PRs by themselves. This protocol does **not** mean every agent platform has completed independent integration testing.
+
+## v0.15.0 — hygiene, performance, architecture map, health score, new projects
+
+- **Hygiene:** unreferenced source files, runtime dependencies and static assets (grouped by folder), and near-duplicate files. "Unreferenced" means not named in the text that was read; confirm dynamic use before removing anything.
+- **Performance indicators:** heavy shipped assets, data access inside loops, eagerly imported routes, whole-library imports, `select *`, foreign keys without an index. Nothing is timed.
+- **`hybrid map`:** modules, inter-module dependencies (with a Mermaid diagram), largest files and where interface files access data.
+- **Health score:** 0–100 per area in the summary and via `hybrid health`; `--history PATH` records it outside the target and shows the change since the previous audit. It compares one project over time and is not a certification.
+- **`hybrid new`:** previews or creates a new project's base (secret-safe `.gitignore`, `.env.example`, requirement and plan documents, CI, Guardian). It never overwrites and does not generate application code.
+- **Guardian 0.15.0:** the PR gate blocks a change that adds a credential-shaped value or a secret-like file; only added lines are examined and values are never printed.
+
+Guides (Portuguese): [QUALIDADE.md](QUALIDADE.md) and [PROJETO_NOVO.md](PROJETO_NOVO.md).
 
 ## v0.14.0 — wider detection, readable summary, one-step Guardian
 
@@ -117,6 +128,8 @@ hybrid gh-execute --bundle /tmp/agent-bundle.json \
 A separate agent/developer must supply and review the change-set JSON. The bundle contains source code: keep it private.
 
 ## Security, cost and maturity
+
+**v0.15.0 validation:** 376 tests passed locally on Python 3.11, 3.12 and 3.13 on the release branch; the new rules were exercised read-only on three private real projects and a sample of results was checked against the code. No load time was measured. Check the release PR for the hosted CI result.
 
 **v0.14.0 validation:** 348 tests passed locally on Python 3.11, 3.12 and 3.13 on the release branch; check the release PR for the hosted CI result.
 

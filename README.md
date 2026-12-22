@@ -4,11 +4,11 @@
 
 O **Hybrid Engine** é um framework público e independente de fornecedor para orientar agentes de IA no diagnóstico, na revisão e na evolução de software. Combina um **protocolo portátil** (Codex, Claude Code, ChatGPT com ferramentas, IDEs e outros) com uma **CLI Python opcional** de análise estática e integração controlada com GitHub.
 
-**Versão atual: `0.14.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
+**Versão atual: `0.15.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
 
 > **Importante:** o Hybrid **não é um modelo de IA**, não é plugin nativo, não substitui o raciocínio do agente e não concede automaticamente acesso a código ou sistemas. Um agente precisa de **ferramentas e permissões reais**. Auditorias amplas são **somente leitura por padrão**; correções, PRs, merges e deploys exigem autorização apropriada.
 
-[Comece aqui](#-comece-em-3-passos) · [Recursos](#-o-que-já-funciona) · [O que é detectado](docs/DETECCAO.md) · [Terminal](#-uso-pelo-terminal) · [Evidências](#-validação-e-evidências) · [Prompts prontos](docs/EXEMPLOS_DE_COMANDOS.md) · [Protocolo dos agentes](AGENTS.md) · [English](docs/README_EN.md)
+[Comece aqui](#-comece-em-3-passos) · [Recursos](#-o-que-já-funciona) · [O que é detectado](docs/DETECCAO.md) · [Qualidade e nota de saúde](docs/QUALIDADE.md) · [Projeto novo](docs/PROJETO_NOVO.md) · [Terminal](#-uso-pelo-terminal) · [Evidências](#-validação-e-evidências) · [Prompts prontos](docs/EXEMPLOS_DE_COMANDOS.md) · [Protocolo dos agentes](AGENTS.md) · [English](docs/README_EN.md)
 
 ---
 
@@ -114,7 +114,11 @@ A instalação adiciona arquivos `AGENTS.md`/`CLAUDE.md` ou seções marcadas, p
 
 | Recurso | O que entrega |
 | --- | --- |
-| **Guardian + Checkpoint (v0.14.0)** | Instalador opt-in para protocolo de agentes, checkpoint com hashes, `finish` em um passo com testes reais e push opcional, `history` e `restore`, e verificação de PR com proteção de branch configurada separadamente. |
+| **Guardian + Checkpoint (v0.15.0)** | Instalador opt-in para protocolo de agentes, checkpoint com hashes, `finish` em um passo com testes reais e push opcional, `history` e `restore`, verificação de PR e **gate que barra credencial ou arquivo de segredo adicionado na mudança**. |
+| **Projeto novo (v0.15.0)** | `hybrid new` prepara a base de um projeto: `.gitignore` de segredos, `.env.example`, requisitos e plano para preencher, CI e Guardian. Não gera o código da aplicação. [Guia](docs/PROJETO_NOVO.md). |
+| **Saneamento e rapidez (v0.15.0)** | Arquivos, bibliotecas e imagens sem uso, arquivos quase duplicados, assets pesados, consulta em laço, telas carregadas de uma vez, chave estrangeira sem índice. [Guia](docs/QUALIDADE.md). |
+| **Mapa da arquitetura (v0.15.0)** | `hybrid map` mostra módulos, quem depende de quem, maiores arquivos e onde a interface acessa dados, com diagrama. |
+| **Nota de saúde (v0.15.0)** | Nota de 0 a 100 por área (segurança, banco, arquitetura, saneamento, rapidez, testes), com histórico para comparar o mesmo projeto ao longo do tempo. Não é certificação. |
 | **`project-audit`** | Relatório somente leitura combinando Assessment e Advisor, em JSON ou em **resumo legível em português** (`--format markdown`); não executa scripts do projeto-alvo. |
 | **Detecção ampliada (v0.14.0)** | Chaves de Stripe, OpenAI, Anthropic, Slack, Resend, SendGrid, Google e `service_role` do Supabase; `.env` salvo no Git; tabelas do Supabase sem RLS; SQL montado com texto e outros padrões de código arriscado. [Lista completa](docs/DETECCAO.md). |
 | **Exceções com justificativa (v0.14.0)** | `.hybrid-ignore.json` move falsos positivos revisados para uma lista separada, que continua visível e contada. |
@@ -165,6 +169,19 @@ Sem clonar, também funciona `python3 -m pip install git+https://github.com/amer
 
 ~~~bash
 python3 -m hybrid_engine project-audit --target /caminho/do/projeto --format markdown
+~~~
+
+**Mapa da arquitetura e nota de saúde com histórico:**
+
+~~~bash
+python3 -m hybrid_engine map --target /caminho/do/projeto
+python3 -m hybrid_engine health --target /caminho/do/projeto --history ~/hybrid-historico/projeto.json
+~~~
+
+**Projeto novo (prévia; acrescente `--apply` para criar):**
+
+~~~bash
+python3 -m hybrid_engine new --target ~/Projetos/meu-projeto --name "Meu Projeto"
 ~~~
 
 **Auditoria padrão (leitura estática, saída fora do alvo), com o resumo ao lado:**
@@ -221,6 +238,8 @@ Essas expressões são **convenções portáteis**, não comandos nativos de tod
 
 ## 🧪 Validação e evidências
 
+**v0.15.0 — saneamento, rapidez, mapa, nota de saúde, projeto novo e gate de credenciais:** 376 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão (28 novos). As regras novas foram exercitadas, somente leitura, em três projetos reais e privados (React/Vite com Supabase); uma amostra dos resultados foi conferida no código, o que levou a agrupar órfãos por pasta, a ignorar laços em blocos e a corrigir um falso alarme de RLS ativado por laço em SQL. A atualização de um projeto com Guardian 0.14.0 foi exercitada de ponta a ponta. Nenhum tempo de carregamento foi medido, e o resultado do CI hospedado deve ser conferido na PR.
+
 **v0.14.0 — detecção, relatório legível e Guardian:** 348 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão, incluindo 31 testes novos. Um projeto de exemplo com falhas propositais passou de 4 achados leves para 14, entre eles `.env` salvo no Git, chave do Stripe no código, tabelas sem RLS e SQL montado com texto. A atualização de um projeto com Guardian 0.13.0 foi exercitada de ponta a ponta. O resultado do CI hospedado deve ser conferido na PR da versão, não presumido.
 
 **v0.12.0 — Guardian + Checkpoint:** 305 testes Python 3.11 aprovados na [PR #22](https://github.com/americashowspy-create/hybrid-engine/pull/22), incluindo 18 testes específicos do novo recurso; smoke da CLI aprovado no [GitHub Actions](https://github.com/americashowspy-create/hybrid-engine/actions/runs/47970328631). Esse resultado valida o código da PR, não as proteções administrativas de cada repositório-alvo.
@@ -244,6 +263,6 @@ Não envie tokens ou dados privados para prompts públicos. O framework não rea
 
 ---
 
-Documentação: [Comece aqui](docs/COMECE_AQUI.md) · [Detecção e exceções](docs/DETECCAO.md) · [Prompts](docs/EXEMPLOS_DE_COMANDOS.md) · [Protocolo](AGENTS.md) · [Compatibilidade](docs/AGENT_COMPATIBILITY.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Segurança](docs/SECURITY.md) · [English](docs/README_EN.md).
+Documentação: [Comece aqui](docs/COMECE_AQUI.md) · [Projeto novo](docs/PROJETO_NOVO.md) · [Detecção e exceções](docs/DETECCAO.md) · [Qualidade e nota de saúde](docs/QUALIDADE.md) · [Prompts](docs/EXEMPLOS_DE_COMANDOS.md) · [Protocolo](AGENTS.md) · [Compatibilidade](docs/AGENT_COMPATIBILITY.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Segurança](docs/SECURITY.md) · [English](docs/README_EN.md).
 
 **Projeto independente e aberto, sob licença [MIT](LICENSE).** O Hybrid aplica métodos próprios de análise e organização do trabalho; não é integração oficial de fornecedores de IA.

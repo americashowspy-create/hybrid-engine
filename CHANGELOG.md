@@ -1,5 +1,69 @@
 # Changelog
 
+## [0.15.0] — Saneamento, rapidez, mapa da arquitetura, nota de saúde e projeto novo
+
+### Saneamento e rapidez (somente leitura)
+
+- `ORPHAN_SOURCE_FILES`, `UNUSED_DEPENDENCY`, `UNREFERENCED_ASSETS` e `NEAR_DUPLICATE_SOURCE`:
+  arquivos de código, bibliotecas e arquivos estáticos sem referência no texto lido, e
+  arquivos quase iguais. Órfãos e assets são agrupados por pasta.
+- `HEAVY_STATIC_ASSETS`, `QUERY_IN_LOOP`, `ROUTES_NOT_LAZY`, `HEAVY_LIBRARY_IMPORT`,
+  `SELECT_ALL_COLUMNS` e `FK_WITHOUT_INDEX`: indícios de lentidão. Nada é medido.
+- Uma leitura única e limitada do projeto (6.000 arquivos, 512 KB cada, 64 MB) alimenta
+  todas as regras. Se a leitura for parcial, as regras que dependem de ter visto tudo não
+  são emitidas, e isso fica registrado em `coverage.quality.rules_withheld`.
+- Apelidos de importação, pontos de entrada, rotas por arquivo e nomes montados em tempo
+  de execução são tratados de forma conservadora para reduzir falso alarme.
+
+### Mapa da arquitetura e nota de saúde
+
+- `hybrid map`: tecnologias, módulos, dependências entre módulos (com diagrama Mermaid),
+  maiores arquivos, pontos de entrada e onde a interface acessa dados.
+- `hybrid health` e seção "Nota de saúde" no resumo: nota de 0 a 100 por área. `--history`
+  grava a nota fora do projeto e mostra a diferença para a auditoria anterior.
+- `project-audit` inclui `architecture_map` e `health` no JSON; a dimensão de desempenho
+  passa de `NOT_VERIFIED` para `PARTIAL_STATIC`.
+
+### Projeto novo
+
+- `hybrid new --target PASTA --name NOME [--stack web|python|generic] [--guardian MODO]`:
+  prévia por padrão; com `--apply` cria `.gitignore` de segredos, `.env.example`,
+  `README.md`, `docs/REQUISITOS.md`, `docs/PLANO.md`, `.editorconfig`, CI e Guardian.
+  Nunca sobrescreve, não faz commit e não gera o código da aplicação.
+
+### Guardian 0.15.0
+
+- O gate (`verify`) reprova mudança que adiciona credencial em linha nova ou arquivo com
+  nome de segredo. Só linhas adicionadas; o valor nunca é mostrado; exceções justificadas
+  em `.hybrid-ignore.json`; `"secret_gate": false` na política desliga.
+- `finish` informa o bloqueio antes de gravar qualquer coisa.
+- `status` funciona antes do primeiro commit.
+- `init`, a partir de um checkout do Hybrid, inclui módulos e dependências detectados.
+
+### Correções
+
+- `TABLE_WITHOUT_RLS` (0.14.0) acusava tabelas cujo RLS é ativado por laço em PL/pgSQL
+  (`EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', t)`). Agora as
+  tabelas citadas no mesmo arquivo contam como protegidas. Encontrado em projeto real.
+
+### Compatibilidade
+
+- Assessment schema v1 mantido; campos novos são aditivos. O Advisor aceita as métricas
+  `files`, `kilobytes`, `occurrences` e `similarity_percent`.
+- Projetos já auditados podem ver **mais achados**, quase todos de prioridade baixa.
+- Projetos com Guardian passam a ter o gate de credenciais depois de `guardian upgrade`.
+
+### Validação e limites
+
+- **376 testes aprovados localmente** em Python 3.11, 3.12 e 3.13 (28 novos).
+- Regras exercitadas, somente leitura, em três projetos reais e privados. Uma amostra dos
+  resultados foi conferida no código; nem todo achado foi verificado.
+- "Sem uso" significa sem referência no texto lido. Importações dinâmicas, nomes vindos
+  do banco e plugins carregados pelo nome podem não ser vistos.
+- Nenhum tempo de carregamento, plano de consulta ou peso real de página foi medido.
+- A nota de saúde compara o mesmo projeto ao longo do tempo. Não é certificação.
+- Uso de dependências Python e bibliotecas vulneráveis continuam fora do alcance.
+
 ## [0.14.0] — Detecção ampliada, relatório legível e Guardian em um passo
 
 ### Detecção

@@ -49,6 +49,13 @@ jobs:
           python -m hybrid_engine project-audit --target . --format markdown > "$RUNNER_TEMP/hybrid-summary.md"
           grep -q "^# Auditoria do projeto" "$RUNNER_TEMP/hybrid-summary.md"
           python -c "import json, os; d=json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'hybrid-project-audit.json'))); a=d['assessment']; assert a['suppressions']['status']=='LOADED' and a['suppressions']['invalid_entries']==0 and not [f for f in a['findings'] if f['severity'] in ('critical', 'high')], a['findings']"
+          python -c "import json, os; d=json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'hybrid-project-audit.json'))); assert d['health']['overall'] >= 90 and d['architecture_map']['totals']['modules'] >= 2, d['health']"
+          python -m hybrid_engine map --target . --lang en > "$RUNNER_TEMP/hybrid-map.md"
+          grep -q "^# Architecture map" "$RUNNER_TEMP/hybrid-map.md"
+          python -m hybrid_engine health --target . --history "$RUNNER_TEMP/hybrid-health.json" > /dev/null
+          python -m hybrid_engine health --target . --history "$RUNNER_TEMP/hybrid-health.json" | grep -q "Desde a auditoria anterior"
+          python -m hybrid_engine new --target "$RUNNER_TEMP/hybrid-new" --name "Smoke" --stack python --guardian none | grep -q '"PREVIEW"'
+          test ! -e "$RUNNER_TEMP/hybrid-new"
           python -m hybrid_engine guardian history --help
           python -m hybrid_engine guardian restore --help
           python -m hybrid_engine evidence-import --help

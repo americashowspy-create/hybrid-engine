@@ -10,6 +10,8 @@ The sections below grew release by release. Use this map instead of reading them
 | --- | --- | --- |
 | A full audit, review of structure, or improvement plan | *HYBRID PROJECT AUDIT*, [docs/PROJECT_AUDIT.md](docs/PROJECT_AUDIT.md), [docs/DETECCAO.md](docs/DETECCAO.md) | Read-only |
 | A readable result for a non-developer | *v0.14.0 — detection, exceptions and readable summary* | Read-only |
+| Cleanup, speed, "how is it organized", or a score to track | *v0.15.0 — hygiene, performance, map, health and new projects*, [docs/QUALIDADE.md](docs/QUALIDADE.md) | Read-only |
+| Starting a project from nothing | *v0.15.0* below, [docs/PROJETO_NOVO.md](docs/PROJETO_NOVO.md) | `hybrid new` previews; `--apply` needs the user's request |
 | A database risk review | *HYBRID DB-AUDIT*, [docs/DB_GUARD.md](docs/DB_GUARD.md) | Read-only, offline |
 | A specific bug fixed, or a feature built | *One-command handshake*, *Portable AI-agent work order* | Branch and draft PR only after authorization |
 | `HYBRID AUTO` with a GitHub URL | *HYBRID AUTO*, [docs/AGENT_AUTO.md](docs/AGENT_AUTO.md) | Grants no access by itself |
@@ -28,7 +30,16 @@ Rules that hold everywhere: identify the target separately from this framework; 
 - A tracked `.env` or a credential in source is not fixed by deleting it: say plainly that the values may be in the Git history and that rotation at the provider needs the owner's separate authorization. Never print the values.
 - Dependency vulnerabilities and Git history are still not checked. Say so instead of implying coverage.
 
-## Hybrid Guardian (v0.14.0) — optional per-target governance
+## v0.15.0 — hygiene, performance, map, health and new projects
+
+- `project-audit` now also reports unreferenced source files, dependencies and assets, near-duplicate files, heavy shipped assets, data access inside loops, eagerly imported routes, whole-library imports, `select *` and foreign keys without an index. They are text-level indicators. "Unreferenced" is never "unused": before proposing a removal, search for dynamic use (routing tables, run-time file names, database-stored paths, external callers) and say what you checked. Remove nothing during an audit.
+- Performance findings are opportunities to measure. Do not state that a page or query is slow, or promise a gain, without a measurement the user can see.
+- `hybrid map --target PATH` prints modules, inter-module dependencies, largest files and where interface files access data. Direct data access from the interface is normal in some stacks; present it as a boundary to review, not a defect.
+- The health score (0–100 per area, in the summary and in `hybrid health`) restates the findings of one audit. Use it only to compare the same project over time. Never call it a certification, never compare two different projects with it, and say when it is `provisional`. A justified entry in `.hybrid-ignore.json` raises the score because the finding was reviewed, so never add one to improve a number. `--history PATH` must point outside the target.
+- For a project that does not exist yet, `hybrid new --target PATH --name NAME` previews a base (secret-safe `.gitignore`, value-free `.env.example`, requirement and plan documents, CI, Guardian); `--apply` creates it, never overwrites, and does not commit or push. It does not generate application code: use the stack's own generator afterwards, choosing to keep existing files. Help the user fill `docs/REQUISITOS.md` before writing code; undecided items stay `A DEFINIR`.
+- Guardian 0.15.0 blocks a change that adds a credential-shaped value or a secret-like file. If the gate fires, remove the value and tell the user it must be rotated if real; do not rewrite it to evade the pattern, and do not add an exception without the user's review.
+
+## Hybrid Guardian (v0.15.0) — optional per-target governance
 
 This framework includes `hybrid guardian init` and the standalone
 `python3 -m hybrid_engine.guardian` CLI. **Never install it in another

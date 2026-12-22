@@ -1,8 +1,12 @@
-# Comece aqui — Hybrid Engine v0.14.0
+# Comece aqui — Hybrid Engine v0.15.0
 
 Guia para quem quer testar o Hybrid Engine público **sem precisar entender a implementação em Python**.
 
 [Voltar à página principal](../README.md) · [Prompts prontos](EXEMPLOS_DE_COMANDOS.md) · [Protocolo](../AGENTS.md)
+
+## 0. Vai começar um projeto do zero?
+
+Use o guia [Projeto novo](PROJETO_NOVO.md): um comando prepara a pasta com as regras de segredo, os documentos de requisitos e plano, a verificação automática e o Anjo da Guarda. Se o projeto já existe, siga daqui.
 
 ## 1. Antes de começar
 
@@ -116,7 +120,9 @@ hybrid --version
 hybrid project-audit --target /caminho/do/projeto --format markdown
 ```
 
-O último comando imprime um **resumo em português**, com os itens agrupados em "Corrigir primeiro", "Corrigir depois" e "Manutenção". Ele só lê os arquivos; não altera nada. Veja [o que é detectado e como marcar um falso positivo](DETECCAO.md).
+O último comando imprime um **resumo em português**, com a **nota de saúde** por área e os itens agrupados em "Corrigir primeiro", "Corrigir depois" e "Manutenção". Ele só lê os arquivos; não altera nada.
+
+Dois comandos complementares, também somente leitura: `hybrid map --target /caminho/do/projeto` mostra o desenho do projeto, e `hybrid health --target /caminho/do/projeto --history ~/hybrid-historico/projeto.json` grava a nota para você comparar depois. Veja [Qualidade e nota de saúde](QUALIDADE.md). Veja [o que é detectado e como marcar um falso positivo](DETECCAO.md).
 
 Os comandos `hybrid init`, `hybrid inspect` e `hybrid run` continuam disponíveis; `run` grava planos e relatórios em uma pasta `.hybrid/` dentro do projeto.
 
