@@ -1,4 +1,4 @@
-# Saneamento, rapidez, mapa da arquitetura e nota de saúde — v0.15.0
+# Saneamento, rapidez, mapa da arquitetura e nota de saúde — v0.16.0
 
 Este guia cobre o que o Hybrid Engine passou a medir além de segurança e banco: código e arquivos sem uso, sinais de lentidão, o desenho do projeto e uma nota para acompanhar a evolução.
 
@@ -6,7 +6,14 @@ Este guia cobre o que o Hybrid Engine passou a medir além de segurança e banco
 
 > Tudo aqui é **leitura estática**. Nada é executado, instalado, medido em navegador ou consultado no banco. Cada item é um indício para revisar, com confiança `suspected`.
 
-## 1. Três comandos
+## 1. Um comando para começar, três para detalhar
+
+```bash
+# Ponto de entrada: nota, prioridades e resumo do mapa. --full mostra a lista completa.
+python3 -m hybrid_engine check --target /caminho/do/projeto
+```
+
+Na tela, os itens de prioridade baixa viram uma linha com a contagem por tipo. O arquivo gravado com `--summary` continua completo.
 
 ```bash
 # Resumo completo em português, agora com a nota de saúde no topo.

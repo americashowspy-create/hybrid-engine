@@ -18,6 +18,10 @@ EXTRA_NAMES = {".env", ".env.local", ".env.production", "Dockerfile"}
 MAX_BYTES = 256 * 1024
 MAX_FILES = 3000
 MAX_FINDINGS = 2000
+# Machine-written dependency pins: large, never hand-edited, and not a place the rules look.
+LOCKFILES = frozenset({"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock",
+                       "bun.lockb", "poetry.lock", "uv.lock", "Pipfile.lock", "composer.lock", "Cargo.lock",
+                       "Gemfile.lock", "go.sum"})
 MAX_LINE_CHARS = 2000
 
 CODE_JS = frozenset({".js", ".jsx", ".ts", ".tsx"})

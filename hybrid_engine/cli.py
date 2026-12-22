@@ -12,7 +12,7 @@ from .db_guard import scan_database
 from .assessment import assess_project, assessment_markdown
 from .project_audit import project_audit
 from .summary import TEXT as SUMMARY_TEXT, health_markdown, project_audit_markdown
-from .archmap import map_markdown
+from .archmap import map_brief, map_markdown
 from .health import record_history
 from .scaffold import MODES as NEW_MODES, STACKS as NEW_STACKS, new_project
 from .advisor import advise, advice_markdown, load_assessment
@@ -65,9 +65,18 @@ def markdown_report(report: dict, test: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="hybrid", description="Agent-agnostic workflow orchestration")
+    parser = argparse.ArgumentParser(
+        prog="hybrid", description="Agent-agnostic workflow orchestration",
+        epilog="Start with:  hybrid check --target PATH   (read-only; Portuguese by default, --lang en for English)")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
+    check_parser = sub.add_parser(
+        "check", help="START HERE: read-only health score, what to fix first and a short map, in plain language")
+    check_parser.add_argument("--target", type=Path, default=Path("."))
+    check_parser.add_argument("--lang", choices=("pt", "en"), default="pt")
+    check_parser.add_argument("--full", action="store_true", help="List low-priority items instead of counting them")
+    check_parser.add_argument("--history", type=Path,
+                              help="Append the health score to this history file (outside the target) and show the change")
     basic_help = {
         "init": "Create the local .hybrid state folder in a project",
         "inspect": "Quick read-only scan for credentials and risky code patterns",
@@ -102,6 +111,8 @@ def main(argv: list[str] | None = None) -> int:
                                 help="Language of the readable summary (default: pt)")
     project_parser.add_argument("--summary", type=Path,
                                 help="Also write the readable summary to this path (outside the target)")
+    project_parser.add_argument("--full", action="store_true",
+                                help="With --format markdown, list low-priority items instead of counting them")
     project_parser.add_argument("--history", type=Path,
                                 help="Append the health score to this history file (outside the target) and show the change")
     project_parser.add_argument("--include-file-manifest", action="store_true",
@@ -357,14 +368,15 @@ def main(argv: list[str] | None = None) -> int:
             if trend:
                 result["health"]["history"] = trend
             readable = project_audit_markdown(result, args.lang, trend["change"] if trend else None)
-            if args.summary:
+            if args.summary:  # A file is a reference document: always complete.
                 summary_path.parent.mkdir(parents=True, exist_ok=True)
                 summary_path.write_text(readable, encoding="utf-8")
             if args.format == "markdown":
                 if args.output:
                     destination.parent.mkdir(parents=True, exist_ok=True)
                     destination.write_text(readable, encoding="utf-8")
-                print(readable, end="")
+                print(project_audit_markdown(result, args.lang, trend["change"] if trend else None,
+                                             full=args.full), end="")
                 return 1 if strict_coverage_failed else 0
             if args.output:
                 path = write_json(destination, result)
@@ -400,6 +412,17 @@ def main(argv: list[str] | None = None) -> int:
                     output["workspace_findings"] = len(workspace["findings"])
             else:
                 output = result
+        elif args.command == "check":
+            if args.history:
+                history_path = args.history.expanduser().resolve()
+                if history_path.is_relative_to(root):
+                    raise ValueError("Health history must be outside the target directory")
+            result = project_audit(root)
+            trend = record_history(history_path, root, result["health"]) if args.history else None
+            print(project_audit_markdown(result, args.lang, trend["change"] if trend else None, full=args.full))
+            if "architecture_map" in result:
+                print(map_brief(result["architecture_map"], args.lang), end="")
+            return 0
         elif args.command in ("map", "health"):
             if args.command == "health" and args.history:
                 history_path = args.history.expanduser().resolve()

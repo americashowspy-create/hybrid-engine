@@ -151,6 +151,27 @@ def _code(value: str) -> str:
     return "`" + "".join(c if c.isprintable() and c != "`" else "'" for c in " ".join(value.split())) + "`"
 
 
+def map_brief(data: dict, lang: str = "pt") -> str:
+    """The few map facts worth showing next to an audit summary."""
+    pt = lang != "en"
+    totals = data["totals"]
+    lines = ["## Mapa do projeto (resumo)" if pt else "## Project map (brief)", "",
+             ("- Tecnologias: " if pt else "- Stack: ") + (", ".join(data["stack"]) or ("nenhuma detectada" if pt else "none detected")),
+             (f"- {totals['code_files']} arquivos de código, {totals['lines']} linhas, {totals['modules']} módulos" if pt
+              else f"- {totals['code_files']} code files, {totals['lines']} lines, {totals['modules']} modules")]
+    if data["modules"]:
+        biggest = ", ".join(f"{_code(m['name'])} ({m['lines']})" for m in data["modules"][:5])
+        lines.append(("- Maiores módulos (linhas): " if pt else "- Largest modules (lines): ") + biggest)
+    if data["largest_files"]:
+        top = data["largest_files"][0]
+        lines.append(("- Maior arquivo: " if pt else "- Largest file: ") + f"{_code(top['path'])} ({top['lines']})")
+    access = data["data_access"]
+    lines.append((f"- {access['files']} arquivos acessam dados; {access['ui_files_with_direct_access']} são de interface" if pt
+                  else f"- {access['files']} files access data; {access['ui_files_with_direct_access']} are interface files"))
+    lines.extend(["", "Mapa completo: `hybrid map --target CAMINHO`." if pt else "Full map: `hybrid map --target PATH`."])
+    return "\n".join(lines) + "\n"
+
+
 def map_markdown(data: dict, lang: str = "pt") -> str:
     t = TEXT[lang if lang in TEXT else "pt"]
     totals = data["totals"]

@@ -1,4 +1,4 @@
-# Detecção, exceções e relatório legível — v0.15.0
+# Detecção, exceções e relatório legível — v0.16.0
 
 Este guia descreve o que a auditoria estática procura, como marcar um falso positivo com justificativa e como obter o resumo em português.
 

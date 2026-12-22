@@ -4,7 +4,7 @@
 
 O **Hybrid Engine** é um framework público e independente de fornecedor para orientar agentes de IA no diagnóstico, na revisão e na evolução de software. Combina um **protocolo portátil** (Codex, Claude Code, ChatGPT com ferramentas, IDEs e outros) com uma **CLI Python opcional** de análise estática e integração controlada com GitHub.
 
-**Versão atual: `0.15.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
+**Versão atual: `0.16.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
 
 > **Importante:** o Hybrid **não é um modelo de IA**, não é plugin nativo, não substitui o raciocínio do agente e não concede automaticamente acesso a código ou sistemas. Um agente precisa de **ferramentas e permissões reais**. Auditorias amplas são **somente leitura por padrão**; correções, PRs, merges e deploys exigem autorização apropriada.
 
@@ -119,6 +119,7 @@ A instalação adiciona arquivos `AGENTS.md`/`CLAUDE.md` ou seções marcadas, p
 | **Saneamento e rapidez (v0.15.0)** | Arquivos, bibliotecas e imagens sem uso, arquivos quase duplicados, assets pesados, consulta em laço, telas carregadas de uma vez, chave estrangeira sem índice. [Guia](docs/QUALIDADE.md). |
 | **Mapa da arquitetura (v0.15.0)** | `hybrid map` mostra módulos, quem depende de quem, maiores arquivos e onde a interface acessa dados, com diagrama. |
 | **Nota de saúde (v0.15.0)** | Nota de 0 a 100 por área (segurança, banco, arquitetura, saneamento, rapidez, testes), com histórico para comparar o mesmo projeto ao longo do tempo. Não é certificação. |
+| **`check` (v0.16.0)** | Ponto de entrada: auditoria somente leitura com nota de saúde, prioridades e resumo do mapa em uma resposta curta. `--full` mostra tudo. |
 | **`project-audit`** | Relatório somente leitura combinando Assessment e Advisor, em JSON ou em **resumo legível em português** (`--format markdown`); não executa scripts do projeto-alvo. |
 | **Detecção ampliada (v0.14.0)** | Chaves de Stripe, OpenAI, Anthropic, Slack, Resend, SendGrid, Google e `service_role` do Supabase; `.env` salvo no Git; tabelas do Supabase sem RLS; SQL montado com texto e outros padrões de código arriscado. [Lista completa](docs/DETECCAO.md). |
 | **Exceções com justificativa (v0.14.0)** | `.hybrid-ignore.json` move falsos positivos revisados para uma lista separada, que continua visível e contada. |
@@ -165,11 +166,13 @@ Também é possível instalar localmente com `python3 -m pip install .` para usa
 
 Sem clonar, também funciona `python3 -m pip install git+https://github.com/americashowspy-create/hybrid-engine.git`.
 
-**Resumo legível em português (comece por aqui):**
+**Comece por aqui — um comando só, somente leitura:**
 
 ~~~bash
-python3 -m hybrid_engine project-audit --target /caminho/do/projeto --format markdown
+python3 -m hybrid_engine check --target /caminho/do/projeto
 ~~~
+
+Mostra a nota de saúde, o que corrigir primeiro e um resumo do mapa do projeto. Os itens de prioridade baixa aparecem como contagem; acrescente `--full` para a lista completa e `--history ARQUIVO` (fora do projeto) para comparar com a vez anterior. Os demais comandos abaixo são para quando você precisar de algo específico.
 
 **Mapa da arquitetura e nota de saúde com histórico:**
 
@@ -237,6 +240,8 @@ python3 -m hybrid_engine gh-verify --repo OWNER/REPOSITORY --pr 123
 Essas expressões são **convenções portáteis**, não comandos nativos de todas as plataformas.
 
 ## 🧪 Validação e evidências
+
+**v0.16.0 — simplificação:** 382 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão (6 novos). O comando `check` foi exercitado, somente leitura, em três projetos reais e privados. A atualização de um projeto com Guardian 0.15.0 foi exercitada de ponta a ponta. O resultado do CI hospedado deve ser conferido na PR.
 
 **v0.15.0 — saneamento, rapidez, mapa, nota de saúde, projeto novo e gate de credenciais:** 376 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão (28 novos). As regras novas foram exercitadas, somente leitura, em três projetos reais e privados (React/Vite com Supabase); uma amostra dos resultados foi conferida no código, o que levou a agrupar órfãos por pasta, a ignorar laços em blocos e a corrigir um falso alarme de RLS ativado por laço em SQL. A atualização de um projeto com Guardian 0.14.0 foi exercitada de ponta a ponta. Nenhum tempo de carregamento foi medido, e o resultado do CI hospedado deve ser conferido na PR.
 

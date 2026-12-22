@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .audit import LOCKFILES
 from .source_io import read_source
 from .enumeration import Enumeration, enumerate_tree
 
@@ -108,7 +109,7 @@ def scan_database(root: Path, *, enumeration: Enumeration | None = None, reader=
         if path.is_symlink():
             skipped += 1  # A regular inventory entry changed before reading.
             continue
-        if not _candidate(path):
+        if not _candidate(path) or name in LOCKFILES:
             continue
         if scanned >= MAX_FILES:
             truncated = True

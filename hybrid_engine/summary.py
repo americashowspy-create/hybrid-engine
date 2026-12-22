@@ -168,6 +168,7 @@ TEXT = {
         "none_first": "Nenhum item crítico ou alto encontrado. Isso não é um atestado de segurança.",
         "severity": {"critical": "crítico", "high": "alto", "medium": "médio", "low": "baixo"},
         "why": "Por que importa", "do": "O que fazer", "where": "Onde", "more": "e mais {n}",
+        "upkeep_compact": "{n} item(ns) de prioridade baixa: {names}. Para ver a lista completa, repita o comando com `--full`.",
         "grouped": "{files} arquivo(s) em {folders} pasta(s)", "occurrences": ("1 ocorrência", "{n} ocorrências"), "items": ("1 item", "{n} itens"), "tests_only": "somente em arquivos de teste",
         "ignored": "## Ignorados com justificativa",
         "ignored_note": "Exceções declaradas pelo projeto em `.hybrid-ignore.json`. Não foram verificadas por esta ferramenta.",
@@ -208,6 +209,7 @@ TEXT = {
         "none_first": "No critical or high item found. This is not a security certification.",
         "severity": {"critical": "critical", "high": "high", "medium": "medium", "low": "low"},
         "why": "Why it matters", "do": "What to do", "where": "Where", "more": "and {n} more",
+        "upkeep_compact": "{n} low-priority item(s): {names}. For the complete list, repeat the command with `--full`.",
         "grouped": "{files} file(s) in {folders} folder(s)", "occurrences": ("1 occurrence", "{n} occurrences"), "items": ("1 item", "{n} items"), "tests_only": "test files only",
         "ignored": "## Ignored with a written reason",
         "ignored_note": "Exceptions declared by the project in `.hybrid-ignore.json`. This tool did not verify them.",
@@ -330,8 +332,13 @@ def health_markdown(health: dict, t: dict, change: dict | None = None) -> list[s
     return lines
 
 
-def project_audit_markdown(report: dict, lang: str = "pt", change: dict | None = None) -> str:
-    """Render a project-audit report for a human reader."""
+def project_audit_markdown(report: dict, lang: str = "pt", change: dict | None = None, *,
+                           full: bool = True) -> str:
+    """Render a project-audit report for a human reader.
+
+    With ``full=False`` low-priority items are reduced to one line of counts, so
+    the reader sees what matters first; nothing is removed from the report data.
+    """
     t = TEXT[lang if lang in TEXT else "pt"]
     lang = lang if lang in TEXT else "pt"
     findings = _all_findings(report)
@@ -361,7 +368,11 @@ def project_audit_markdown(report: dict, lang: str = "pt", change: dict | None =
     if later:
         lines.extend([t["later"], ""])
         _section(lines, later, t, lang, compact=False)
-    if upkeep:
+    if upkeep and not full:
+        total = sum(len(group["items"]) for group in upkeep)
+        names = ", ".join(f"{_describe(group['rule'], lang)[0]} ({len(group['items'])})" for group in upkeep)
+        lines.extend([t["upkeep"], "", t["upkeep_compact"].format(n=total, names=names), ""])
+    elif upkeep:
         lines.extend([t["upkeep"], ""])
         _section(lines, upkeep, t, lang, compact=True)
         lines.append("")

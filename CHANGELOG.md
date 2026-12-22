@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.16.0] — Simplificação: um comando de entrada, menos regras, menos ruído
+
+Nenhuma regra de detecção foi removida e o JSON não mudou de formato.
+
+- **`hybrid check --target PASTA`**: ponto de entrada único. Mostra a nota de saúde, o que
+  corrigir primeiro e um resumo do mapa do projeto. Aceita `--full`, `--lang` e `--history`.
+- **Menos ruído na tela**: itens de prioridade baixa aparecem como contagem por tipo;
+  `--full` mostra a lista. Vale também para `project-audit --format markdown`. O arquivo
+  gravado com `--summary` continua completo.
+- **`AGENTS.md` em uma página**, organizado por tarefa (auditar, corrigir, projeto novo,
+  banco, Guardian) em vez de camadas por versão. As regras de segurança são as mesmas.
+- **Guardian 0.16.0 — sem "PR de registro"**: estado e handoff são atualizados na própria
+  PR da tarefa; a integração fica registrada pelo Git. A instrução gerada para os agentes
+  passa a dizer isso. Projetos com regra própria de registro não são alterados.
+- **Lockfile grande não derruba a auditoria**: `package-lock.json` e equivalentes acima do
+  limite de tamanho deixavam o resultado `INCOMPLETE` e a nota "provisória". Eles deixam de
+  contar como arquivo elegível; a checagem de presença de lockfile continua.
+
 ## [0.15.0] — Saneamento, rapidez, mapa da arquitetura, nota de saúde e projeto novo
 
 ### Saneamento e rapidez (somente leitura)
