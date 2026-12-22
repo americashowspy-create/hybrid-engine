@@ -75,6 +75,19 @@ python3 .hybrid-guardian/guardian.py verify --target . --base-ref origin/main
 python3 .hybrid-guardian/guardian.py status --target .
 ```
 
+### Atalhos: `finish` e `merge`
+
+```bash
+# Prévia; acrescente --apply para gravar checkpoint, verificar e fazer o commit.
+python3 .hybrid-guardian/guardian.py finish --target . \
+   --base-ref origin/main --note "Corrigida a ordenação do menu" --tests PASSED
+
+# Consulta a PR; acrescente --apply, com autorização, para integrar.
+python3 .hybrid-guardian/guardian.py merge --target . --pr 12
+```
+
+O `finish` nunca faz push. Arquivos novos exigem `--include-untracked`, e nomes típicos de segredo (`.env`, `*.pem`, `*.key`) são recusados; isso **não** examina o conteúdo dos arquivos. O `merge` exige o GitHub CLI (`gh`) autenticado, PR fora de rascunho e todos os checks verdes no commit exato. Ele é um atalho seguro, **não uma trava**: quem usar o botão do GitHub passa por fora, a menos que exista um Ruleset.
+
 ## C. Três níveis
 
 | Nível | Instruções compartilhadas | Checkpoint | CI | Exigência externa |

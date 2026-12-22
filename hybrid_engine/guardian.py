@@ -1,10 +1,13 @@
-"""Hybrid Guardian: optional, local-only repository governance installer.
+"""Hybrid Guardian: optional repository governance installer.
 
 Usage:
     python -m hybrid_engine.guardian init --target PATH --mode protected --apply
     python -m hybrid_engine.guardian checkpoint --target PATH --base-ref main --note '...' --apply
     python -m hybrid_engine.guardian verify --target PATH --base-ref main
+    python -m hybrid_engine.guardian finish --target PATH --base-ref main --note '...' --apply
+    python -m hybrid_engine.guardian merge --target PATH --pr 12 --apply
 
+Only ``merge`` contacts GitHub, through the user's own authenticated ``gh``.
 This file is self-contained and copied into a guarded target, so its CI requires
 no private Hybrid installation and executes no target application code.
 """
@@ -33,6 +36,11 @@ MARKER_END = "<!-- HYBRID_GUARDIAN_END -->"
 MAX_CHANGED_FILES = 1024
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
+GATE_CHECK = "guardian-gate"
+SECRET_NAME = re.compile(
+    r"(?:\.env(?:\..+)?|.+\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519))",
+    re.IGNORECASE)
+SECRET_TEMPLATE = re.compile(r"\.env\.(?:example|sample|template)", re.IGNORECASE)
 
 
 class GuardianError(ValueError):
@@ -129,7 +137,7 @@ def _context_templates() -> dict[str, str]:
         f"{d}/CURRENT_STATE.md": "# Current validated state\n\nDocument working features, known defects, branches/PRs, tests, deployed versions and unresolved risks.\n\n**Status:** NOT_VERIFIED — do not assume this document proves production state.\n",
         f"{d}/HANDOFF.md": "# Handoff for the next developer or AI agent\n\n## Last work\nNot yet recorded.\n\n## What must not regress\nSee DECISIONS.md.\n\n## Open work / blockers\nNot yet verified.\n\n## Next safe steps\nInspect Git state and create a branch before changes.\n",
         f"{GUARD_DIR}/README.md": f"""# Hybrid Guardian installed in this repository\n\nRead `{POLICY_PATH}`, all documents in `context/`, and the root `AGENTS.md`.\n\nCommands (no third-party Python modules needed):\n\n- Status: `python3 {GUARD_SCRIPT} status --target .`\n- Onboard agent: `python3 {GUARD_SCRIPT} onboard --target . --agent "Codex" --acknowledge --apply`
-- Save checkpoint: `python3 {GUARD_SCRIPT} checkpoint --target . --base-ref origin/main --note 'what changed' --apply`\n- Verify PR: `python3 {GUARD_SCRIPT} verify --target . --base-ref origin/main`\n\nA checkpoint writes a **JSON metadata file**, not a Git commit or a backup.\nCommit and push your work and checkpoint to preserve it remotely.\nAutomatic merge protection requires GitHub repository rulesets configured by an admin.\nSee `GITHUB_SETUP.md`.\n""",
+- Save checkpoint: `python3 {GUARD_SCRIPT} checkpoint --target . --base-ref origin/main --note 'what changed' --apply`\n- Verify PR: `python3 {GUARD_SCRIPT} verify --target . --base-ref origin/main`\n- Checkpoint, verify and commit together: `python3 {GUARD_SCRIPT} finish --target . --base-ref origin/main --note 'what changed' --apply`\n- Merge only when checks are green (needs `gh` and authorization): `python3 {GUARD_SCRIPT} merge --target . --pr NUMBER --apply`\n\nA checkpoint writes a **JSON metadata file**, not a Git commit or a backup.\nCommit and push your work and checkpoint to preserve it remotely.\nAutomatic merge protection requires GitHub repository rulesets configured by an admin.\nSee `GITHUB_SETUP.md`.\n""",
         f"{GUARD_DIR}/GITHUB_SETUP.md": """# Activate main-branch enforcement (repository administrator)\n\n1. Install this change in a PR and merge it after review.\n2. GitHub → Settings → Rules → Rulesets (or Branch protection) → create a rule targeting `main`.\n3. Require a pull request to merge; require approvals (and CODEOWNERS review for stricter governance).\n4. Require status check **`guardian-gate`** from workflow **Hybrid Guardian**.\n5. Block force pushes and deletions; ensure restrictions cover admins if supported.\n6. Review allowed bypass actors, merge queues, required checks, and repository plan limitations.\n7. Test with a safe PR that lacks a checkpoint: required check must fail and block merge.\n8. Enable versioned backups independently for databases, storage, and production configuration.\n\n**Crucial:** a generated workflow is not enforceable until a GitHub ruleset\nrequires its status check. Those with administrative/bypass privileges may\nstill alter protections. Rules are not installed remotely by the CLI.\n\n**Trust note:** PR code can modify its in-repository checker or workflow.\nConfigure CODEOWNERS protection for these paths and require trusted approval.\nFor stronger guarantees, move the check to a pinned external trusted action\nwhose execution and required check cannot be changed by the PR author.\n""",
     }
 
@@ -506,14 +514,157 @@ def _all_changed_paths(root: Path, base_ref: str, ci: bool) -> list[str]:
     base = _run_git(root, "merge-base", base_ref, "HEAD")
     command = ["git", "-C", str(root), "diff", "--name-only", "--no-renames", "-z",
                "--diff-filter=ACDMRT", base]
-    data = subprocess.run(command, capture_output=True, timeout=30, check=True).stdout
-    paths = {v.decode("utf-8", "surrogateescape") for v in data.split(b"\x00") if v}
+    diff = subprocess.run(command, capture_output=True, timeout=30, check=False)
+    if diff.returncode:
+        raise GuardianError("Unable to determine changed paths")
+    paths = {v.decode("utf-8", "surrogateescape") for v in diff.stdout.split(b"\x00") if v}
     if not ci:
         result = subprocess.run(["git", "-C", str(root), "ls-files", "--others",
                                  "--exclude-standard", "-z"], capture_output=True,
-                                check=True, timeout=30)
+                                check=False, timeout=30)
+        if result.returncode:
+            raise GuardianError("Unable to enumerate untracked paths")
         paths.update(p.decode("utf-8", "surrogateescape") for p in result.stdout.split(b"\x00") if p)
     return sorted(paths)
+
+
+def _looks_secret(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return bool(SECRET_NAME.fullmatch(name)) and not SECRET_TEMPLATE.fullmatch(name)
+
+
+def finish(target: str, base_ref: str, note: str, agent: str = "unspecified",
+           tests: str = "NOT_RUN", message: str | None = None,
+           include_untracked: bool = False, apply: bool = False) -> dict:
+    """Checkpoint, verify and commit in one step. Never pushes.
+
+    A failed gate leaves no checkpoint, staged change or commit behind.
+    """
+    root = _root(target)
+    policy = _load_policy(root)
+    branch = _run_git(root, "branch", "--show-current")
+    if not branch or branch == policy["default_branch"]:
+        raise GuardianError("Finish requires a feature branch, not the default branch or a detached HEAD")
+    if _run_git(root, "ls-files", "--unmerged"):
+        raise GuardianError("Resolve merge conflicts before finishing")
+    committed = set(_all_changed_paths(root, base_ref, ci=True))
+    everything = _all_changed_paths(root, base_ref, ci=False)
+    secret_paths = [p for p in everything if _looks_secret(p) and (root / p).exists()]
+    if secret_paths:
+        raise GuardianError("Possible secret files in this change: " + ", ".join(secret_paths[:10]))
+    untracked = [p for p in everything if p not in committed
+                 and not p.startswith((CHECKPOINT_DIR + "/", ONBOARD_DIR + "/"))]
+    if untracked and not include_untracked:
+        raise GuardianError("Untracked files need review; remove them or pass --include-untracked: "
+                            + ", ".join(untracked[:10]))
+    dirty = _run_git(root, "status", "--porcelain")
+    if not dirty and verify(target, base_ref, ci=True)["status"] == "PASSED":
+        return {"status": "UP_TO_DATE", "branch": branch,
+                "head": _run_git(root, "rev-parse", "HEAD")}
+    saved = save_checkpoint(target, base_ref, note, agent, tests, apply=apply)
+    if not apply:
+        return {"status": "PREVIEW", "branch": branch, "changed_files": saved["changed_files"],
+                "untracked_files": untracked, "tests": tests}
+    checkpoint_path = _safe_path(root, saved["path"])
+    try:
+        check = verify(target, base_ref)
+    except (GuardianError, OSError, subprocess.SubprocessError):
+        checkpoint_path.unlink(missing_ok=True)
+        raise
+    if check["status"] != "PASSED":
+        checkpoint_path.unlink(missing_ok=True)
+        return {"status": "BLOCKED", "branch": branch, "issues": check["issues"],
+                "committed": False}
+    _run_git(root, "add", "-A", "--", ".")
+    commit = subprocess.run(["git", "-C", str(root), "commit", "-m", (message or note).strip()],
+                            capture_output=True, text=True, timeout=300, check=False)
+    if commit.returncode:
+        raise GuardianError("git commit failed; changes and checkpoint remain staged: "
+                            + (commit.stderr or commit.stdout).strip()[:220])
+    # Commit hooks may rewrite files, so check what was really committed.
+    final = verify(target, base_ref, ci=True)
+    if _run_git(root, "status", "--porcelain"):
+        final["issues"].append("working tree changed during commit; review and finish again")
+    return {"status": "BLOCKED" if final["issues"] else "COMMITTED", "branch": branch,
+            "head": _run_git(root, "rev-parse", "HEAD"), "checkpoint": saved["path"],
+            "tests": tests, "issues": final["issues"], "committed": True,
+            "next": "Review and push the branch"}
+
+
+def _gh_api(path: str, *args: str) -> dict:
+    try:
+        result = subprocess.run(["gh", "api", path, *args], capture_output=True, text=True,
+                                timeout=60, check=False)
+    except FileNotFoundError:
+        raise GuardianError("GitHub CLI (gh) is required for merge") from None
+    if result.returncode:
+        raise GuardianError("GitHub request failed: " + result.stderr.strip()[:220])
+    data = json.loads(result.stdout)
+    if not isinstance(data, dict):
+        raise GuardianError("Unexpected GitHub response")
+    return data
+
+
+def _merge_issues(pr: dict, checks: dict, statuses: dict, default_branch: str) -> list[str]:
+    issues = []
+    if pr.get("state") != "open":
+        issues.append("PR is not open")
+    if pr.get("draft") is not False:
+        issues.append("PR is still a draft")
+    if pr.get("base", {}).get("ref") != default_branch:
+        issues.append("PR does not target the protected default branch")
+    if pr.get("mergeable") is not True:
+        issues.append("PR has conflicts or GitHub has not computed mergeability yet")
+    runs = checks.get("check_runs", [])
+    if checks.get("total_count", 0) > len(runs):
+        issues.append("too many checks to evaluate safely")
+    gates = [r for r in runs if r.get("name") == GATE_CHECK
+             and (r.get("app") or {}).get("slug") == "github-actions"]
+    if not gates:
+        issues.append(f"{GATE_CHECK} has not reported on this commit")
+    for run in runs:
+        accepted = ("success",) if run.get("name") == GATE_CHECK else ("success", "neutral", "skipped")
+        if run.get("status") != "completed":
+            issues.append(f"check still running: {run.get('name')}")
+        elif run.get("conclusion") not in accepted:
+            issues.append(f"check not green: {run.get('name')} ({run.get('conclusion')})")
+    if statuses.get("total_count", 0) and statuses.get("state") != "success":
+        issues.append(f"commit statuses are not green ({statuses.get('state')})")
+    return issues
+
+
+def merge(target: str, number: int, repo: str | None = None, method: str = "squash",
+          apply: bool = False) -> dict:
+    """Merge one PR only while every check on its exact head commit is green."""
+    root = _root(target)
+    policy = _load_policy(root)
+    if number < 1 or method not in ("squash", "merge", "rebase"):
+        raise GuardianError("Invalid PR number or merge method")
+    if repo is None:
+        found = re.search(r"github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?$",
+                          _run_git(root, "remote", "get-url", "origin"))
+        repo = found.group(1) if found else ""
+    if not re.fullmatch(r"[A-Za-z0-9][\w.-]*/[\w.-]+", repo):
+        raise GuardianError("Could not identify the GitHub repository; pass --repo OWNER/REPO")
+    prefix = f"repos/{repo}"
+    pr = _gh_api(f"{prefix}/pulls/{number}")
+    sha = str(pr.get("head", {}).get("sha", ""))
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise GuardianError("GitHub returned an invalid head commit")
+    checks = _gh_api(f"{prefix}/commits/{sha}/check-runs?per_page=100")
+    statuses = _gh_api(f"{prefix}/commits/{sha}/status")
+    issues = _merge_issues(pr, checks, statuses, policy["default_branch"])
+    result = {"repo": repo, "pr": number, "head": sha, "issues": issues}
+    if issues:
+        return {"status": "BLOCKED", **result}
+    if not apply:
+        return {"status": "READY", **result, "next": "Merge requires explicit --apply"}
+    # The pinned SHA makes GitHub refuse if someone pushed after these checks.
+    done = _gh_api(f"{prefix}/pulls/{number}/merge", "-X", "PUT",
+                   "-f", f"merge_method={method}", "-f", f"sha={sha}")
+    if done.get("merged") is not True:
+        raise GuardianError("GitHub did not confirm the merge")
+    return {"status": "MERGED", **result, "merge_commit": done.get("sha")}
 
 
 def status(target: str) -> dict:
@@ -557,6 +708,21 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--target", required=True)
     check.add_argument("--base-ref", required=True)
     check.add_argument("--ci", action="store_true", help="Ignore untracked local files")
+    finish_cmd = sub.add_parser("finish", help="Checkpoint, verify and commit (never pushes)")
+    finish_cmd.add_argument("--target", required=True)
+    finish_cmd.add_argument("--base-ref", required=True)
+    finish_cmd.add_argument("--note", required=True)
+    finish_cmd.add_argument("--message", help="Commit message (default: the note)")
+    finish_cmd.add_argument("--agent", default="unspecified")
+    finish_cmd.add_argument("--tests", choices=("PASSED", "FAILED", "NOT_RUN"), default="NOT_RUN")
+    finish_cmd.add_argument("--include-untracked", action="store_true")
+    finish_cmd.add_argument("--apply", action="store_true")
+    merge_cmd = sub.add_parser("merge", help="Merge a PR only if all its checks are green (uses gh)")
+    merge_cmd.add_argument("--target", required=True)
+    merge_cmd.add_argument("--pr", required=True, type=int)
+    merge_cmd.add_argument("--repo", help="OWNER/REPO (default: origin remote)")
+    merge_cmd.add_argument("--method", choices=("squash", "merge", "rebase"), default="squash")
+    merge_cmd.add_argument("--apply", action="store_true")
     inspect = sub.add_parser("status", help="Read current guardian state")
     inspect.add_argument("--target", required=True)
     args = parser.parse_args(argv)
@@ -569,6 +735,11 @@ def main(argv: list[str] | None = None) -> int:
             result = save_checkpoint(args.target, args.base_ref, args.note, args.agent, args.tests, args.apply)
         elif args.action == "verify":
             result = verify(args.target, args.base_ref, args.ci)
+        elif args.action == "finish":
+            result = finish(args.target, args.base_ref, args.note, args.agent, args.tests,
+                            args.message, args.include_untracked, args.apply)
+        elif args.action == "merge":
+            result = merge(args.target, args.pr, args.repo, args.method, args.apply)
         else:
             result = status(args.target)
         print(_json(result), end="")
