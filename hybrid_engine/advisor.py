@@ -11,7 +11,10 @@ from .report_io import MAX_REPORT_BYTES, load_json_report as load_assessment, re
 from .evidence_bridge import clean_provenance
 
 MAX_FINDINGS = 5000
-SECRET_RULES = frozenset({'PRIVATE_KEY', 'SUPABASE_SECRET', 'GITHUB_TOKEN', 'AWS_ACCESS_KEY'})
+SECRET_RULES = frozenset({
+    'PRIVATE_KEY', 'SUPABASE_SECRET', 'GITHUB_TOKEN', 'AWS_ACCESS_KEY', 'SUPABASE_SERVICE_ROLE_JWT',
+    'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'SLACK_TOKEN',
+    'RESEND_API_KEY', 'SENDGRID_API_KEY', 'GOOGLE_API_KEY'})
 RULE_GUIDANCE = {
     'JS_EVAL': (
         'Dynamic code evaluation was observed; input provenance is unknown.',
