@@ -8,7 +8,7 @@ Este protocolo organiza uma **avaliação abrangente sob demanda** de projetos n
 
 | Situação | Análise inicial | Entrega |
 | --- | --- | --- |
-| **NOVO** — projeto ainda não implementado | Requisitos, contexto, arquitetura proposta, modelo de dados, riscos e critérios de aceite; marcar código/testes como NÃO EXISTENTES | Blueprint técnico e ordem recomendada de implementação; não alegar auditoria de código inexistente |
+| **NOVO** — projeto ainda não implementado (a base pode ser criada com `hybrid new`; ver [Projeto novo](PROJETO_NOVO.md)) | Requisitos, contexto, arquitetura proposta, modelo de dados, riscos e critérios de aceite; marcar código/testes como NÃO EXISTENTES | Blueprint técnico e ordem recomendada de implementação; não alegar auditoria de código inexistente |
 | **EM ANDAMENTO** — código em evolução | Estado real da branch, funcionalidades, decisões anteriores, PRs abertas e regressões possíveis | Diagnóstico com ganhos incrementais, sem refatorar indiscriminadamente |
 | **EXISTENTE** — projeto pronto | Inventário, arquitetura, manutenção, segurança, banco, testes e operação | Relatório de pontos fortes, riscos demonstrados, lacunas e roadmap de melhorias |
 
@@ -31,7 +31,7 @@ Para cada dimensão: **situação**, **evidências verificáveis**, **lacunas de
 3. **Banco de dados:** schema, migrations, integridade, índices identificáveis, tipos monetários, consultas, backups documentados e tratamento de dados. Diferenciar indícios de testes de execução.
 4. **Segurança e privacidade:** autenticação, autorização, RLS/GRANT (quando aplicável), segredos, entradas não confiáveis, exposição de endpoints, logs e proteção de dados. **Análise estática não comprova RLS efetivo nem é pentest.**
 5. **Testes e confiabilidade:** presença e qualidade de testes, cobertura conhecida (não estimada), tratamento de erros, retries, rollback, checks e evidência real de execução.
-6. **Desempenho e operação:** gargalos demonstráveis, observabilidade, recursos, configurações, deploy e CI/CD. Sem medições, reportar oportunidades ou hipóteses, não ganhos garantidos.
+6. **Desempenho e operação:** indícios estáticos da ferramenta (assets pesados, telas carregadas de uma vez, consulta em laço, chave estrangeira sem índice; ver [Qualidade](QUALIDADE.md)), gargalos demonstráveis, observabilidade, recursos, configurações, deploy e CI/CD. Sem medições, reportar oportunidades ou hipóteses, não ganhos garantidos.
 7. **Documentação e continuidade:** configuração reproduzível, uso das ferramentas, decisões, critérios de aceite, procedimentos operacionais e pontos sem documentação.
 
 ## 4. Ferramentas, somente quando disponíveis

@@ -10,6 +10,7 @@ from pathlib import Path
 from .assessment import MAX_FILES, assess_project
 from .advisor import advise
 from .db_guard import MAX_FILES as DB_MAX_FILES
+from .health import compute_health
 from .workspace_audit import audit_workspace, single_pass_coverage
 
 
@@ -69,7 +70,8 @@ def project_audit(target: Path, *, auto_scope: bool = True,
         "database": "PARTIAL_STATIC" if has_database else "NOT_DETECTED",
         "security_privacy": "PARTIAL_STATIC",
         "tests_reliability": "NOT_RUN",
-        "performance_operations": "NOT_VERIFIED",
+        # Static opportunities only (asset weight, eager routes, query shape); nothing is timed.
+        "performance_operations": "PARTIAL_STATIC",
         "documentation_continuity": "NOT_VERIFIED",
     }
     report = {
@@ -98,4 +100,7 @@ def project_audit(target: Path, *, auto_scope: bool = True,
         report["workspace"] = workspace
     if manifest is not None:
         report["file_manifest"] = manifest
+    if "architecture_map" in assessment:
+        report["architecture_map"] = assessment["architecture_map"]
+    report["health"] = compute_health(report)
     return report

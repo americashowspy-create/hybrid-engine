@@ -33,6 +33,21 @@ def read_source(root: Path, relative: str, limit: int) -> bytes:
         os.close(directory)
 
 
+def stat_size(root: Path, relative: str) -> int:
+    """Size of a regular file beneath the root, without following symlinks or opening it."""
+    parts = Path(relative).parts
+    if not parts or Path(relative).is_absolute() or any(p in (".", "..") for p in parts):
+        raise ValueError("Expected a relative source file")
+    directory = open_directory(root, '/'.join(parts[:-1]))
+    try:
+        metadata = os.stat(parts[-1], dir_fd=directory, follow_symlinks=False)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise OSError("Not a regular file")
+        return metadata.st_size
+    finally:
+        os.close(directory)
+
+
 def open_directory(root: Path, relative: str = '') -> int:
     """Return an owned directory descriptor without following child symlinks."""
     parts = Path(relative).parts

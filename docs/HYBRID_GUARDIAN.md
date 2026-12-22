@@ -1,4 +1,4 @@
-# Hybrid Guardian + Checkpoint — v0.14.0
+# Hybrid Guardian + Checkpoint — v0.15.0
 
 O Hybrid Guardian é um **recurso opcional, instalável em qualquer repositório Git local**, para manter a continuidade do projeto quando diferentes programadores e agentes de IA participam do desenvolvimento. O instalador não exige dependências Python externas em tempo de execução; o gate instalado pode ser executado independentemente do checkout do Hybrid Engine.
 
@@ -115,7 +115,28 @@ python3 .hybrid-guardian/guardian.py restore --target . --checkpoint ID
 
 Na lista, `PASSED*` indica testes executados pelo Guardian; sem asterisco, o resultado foi declarado pelo autor. O `restore` **não apaga nem reescreve nada**: cria uma branch nova no commit que salvou o checkpoint e muda para ela; a branch em que você estava continua intacta, e o resultado informa o comando para voltar. Ele exige a árvore de trabalho limpa e só funciona para checkpoints que chegaram a um commit. Restaura arquivos do repositório, **não** banco de dados, armazenamento ou configuração de produção.
 
-O `status` passa a avisar quando arquivos com nome típico de segredo estão rastreados pelo Git. O `merge` exige o GitHub CLI (`gh`) autenticado, PR fora de rascunho e todos os checks verdes no commit exato. Ele é um atalho seguro, **não uma trava**: quem usar o botão do GitHub passa por fora, a menos que exista um Ruleset.
+O `status` passa a avisar quando arquivos com nome típico de segredo estão rastreados pelo Git.
+
+### Gate de credenciais (v0.15.0)
+
+O `verify`, que roda no CI e dentro do `finish`, passa a reprovar a mudança quando ela **adiciona**:
+
+- um valor com formato de credencial em uma linha nova: chave privada, chave secreta do Stripe, token do GitHub, chave da AWS, token do Slack, chave secreta ou JWT `service_role` do Supabase, chave da Anthropic ou da OpenAI;
+- um arquivo com nome de segredo (`.env`, `*.pem`, `*.key`). Modelos como `.env.example` passam.
+
+Como funciona:
+
+- Só as **linhas adicionadas** na mudança são examinadas. O que já estava no repositório não bloqueia trabalho posterior; para isso existe a auditoria (`ENV_FILE_TRACKED` e as regras de credencial).
+- A mensagem traz arquivo, linha e regra. **O valor nunca é mostrado.**
+- O `finish` avisa disso antes de gravar checkpoint ou fazer commit.
+- A chave pública `anon` do Supabase não é bloqueada.
+- A pasta `.hybrid-guardian/` e linhas com mais de 4.000 caracteres não são examinadas.
+- Um falso positivo revisado é liberado com uma entrada justificada em [`.hybrid-ignore.json`](DETECCAO.md#3-marcar-um-falso-positivo) (use a regra `SECRET_FILE` para um arquivo). Entradas sem justificativa ou do tipo "tudo em todos os arquivos" não valem.
+- Para desligar em um projeto, acrescente `"secret_gate": false` ao `.hybrid-guardian/policy.json`. Isso fica visível no diff do PR.
+
+O gate usa só padrões de alta confiança e não substitui a auditoria nem um scanner de segredos dedicado. Se ele disparar com uma chave real, removê-la do código não basta: a chave precisa ser trocada no serviço de origem.
+
+Projetos com Guardian 0.14.0 ou anterior ganham o gate ao rodar `guardian upgrade`. O `merge` exige o GitHub CLI (`gh`) autenticado, PR fora de rascunho e todos os checks verdes no commit exato. Ele é um atalho seguro, **não uma trava**: quem usar o botão do GitHub passa por fora, a menos que exista um Ruleset.
 
 ### Atualizar um projeto que já usa o Guardian
 
@@ -146,11 +167,11 @@ A verificação automática exige que `HANDOFF.md` e `CURRENT_STATE.md` **sejam 
 
 ## E. Validar no Hybrid Engine e controlar instalação externa
 
-O Guardian faz parte do **Hybrid Engine v0.14.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
+O Guardian faz parte do **Hybrid Engine v0.15.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 -m hybrid_engine.guardian --help
 ```
 
-Antes de aplicar no projeto-alvo, revise a prévia, confira permissões e ative Rulesets somente com autorização do administrador. A PR #22 (v0.12.0) teve CI completo aprovado com 305 testes no Python 3.11; a v0.14.0 foi validada localmente com 348 testes em Python 3.11, 3.12 e 3.13, incluindo a atualização de um projeto com Guardian 0.13.0. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.
+Antes de aplicar no projeto-alvo, revise a prévia, confira permissões e ative Rulesets somente com autorização do administrador. A PR #22 (v0.12.0) teve CI completo aprovado com 305 testes no Python 3.11; a v0.14.0 foi validada localmente com 348 testes em Python 3.11, 3.12 e 3.13, incluindo a atualização de um projeto com Guardian 0.13.0; a v0.15.0, com 376 testes nas mesmas versões, incluindo a atualização a partir da 0.14.0. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 from . import __version__
@@ -10,7 +11,10 @@ from .audit import scan
 from .db_guard import scan_database
 from .assessment import assess_project, assessment_markdown
 from .project_audit import project_audit
-from .summary import project_audit_markdown
+from .summary import TEXT as SUMMARY_TEXT, health_markdown, project_audit_markdown
+from .archmap import map_markdown
+from .health import record_history
+from .scaffold import MODES as NEW_MODES, STACKS as NEW_STACKS, new_project
 from .advisor import advise, advice_markdown, load_assessment
 from .advice_handoff import export_advice_package
 from .evidence_bridge import import_evidence, evidence_markdown
@@ -98,9 +102,30 @@ def main(argv: list[str] | None = None) -> int:
                                 help="Language of the readable summary (default: pt)")
     project_parser.add_argument("--summary", type=Path,
                                 help="Also write the readable summary to this path (outside the target)")
+    project_parser.add_argument("--history", type=Path,
+                                help="Append the health score to this history file (outside the target) and show the change")
     project_parser.add_argument("--include-file-manifest", action="store_true",
                                 help="Opt in to private relative path lists (requires --output)")
 
+    new_parser = sub.add_parser("new", help="Prepare a new project: ignore rules, env example, docs, CI and Guardian")
+    new_parser.add_argument("--target", type=Path, required=True, help="Folder to create or prepare")
+    new_parser.add_argument("--name", required=True, help="Project name for the generated documents")
+    new_parser.add_argument("--stack", choices=NEW_STACKS, default="web")
+    new_parser.add_argument("--guardian", choices=NEW_MODES, default="protected", dest="guardian_mode")
+    new_parser.add_argument("--owner", help="GitHub user or team for CODEOWNERS (strict mode)")
+    new_parser.add_argument("--lang", choices=("pt", "en"), default="pt")
+    new_parser.add_argument("--apply", action="store_true", help="Create the files; without it, only preview")
+    map_parser = sub.add_parser("map", help="Read-only architecture map: modules, dependencies, data access")
+    map_parser.add_argument("--target", type=Path, default=Path("."))
+    map_parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    map_parser.add_argument("--lang", choices=("pt", "en"), default="pt")
+    map_parser.add_argument("--output", type=Path, help="Write the map to this path (outside the target)")
+    health_parser = sub.add_parser("health", help="Read-only health score per area, with optional history")
+    health_parser.add_argument("--target", type=Path, default=Path("."))
+    health_parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
+    health_parser.add_argument("--lang", choices=("pt", "en"), default="pt")
+    health_parser.add_argument("--history", type=Path,
+                               help="Append the score to this history file (outside the target) and show the change")
     guardian_parser = sub.add_parser(
         "guardian", help="Opt-in Guardian + Checkpoint for an authorized Git repository")
     guardian_parser.add_argument(
@@ -201,6 +226,14 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
 
+    if args.command == "new":
+        try:
+            output = new_project(args.target, args.name, stack=args.stack, mode=args.guardian_mode,
+                                 owner=args.owner, lang=args.lang, apply=args.apply)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            parser.exit(2, f"hybrid: {exc}\n")
+        print(json.dumps(output, indent=2, ensure_ascii=False))
+        return 0
     if args.command == "guardian":
         from .guardian import main as guardian_main
         return guardian_main(args.guardian_args)
@@ -310,13 +343,20 @@ def main(argv: list[str] | None = None) -> int:
                 summary_path = args.summary.expanduser().resolve()
                 if summary_path.is_relative_to(root):
                     raise ValueError("Project audit summary must be outside the target directory")
+            if args.history:
+                history_path = args.history.expanduser().resolve()
+                if history_path.is_relative_to(root):
+                    raise ValueError("Health history must be outside the target directory")
             result = project_audit(
                 root, auto_scope=not args.no_auto_scope,
                 include_manifest=args.include_file_manifest)
             summary = result["coverage_summary"]
             strict_coverage_failed = (
                 args.strict_coverage and summary["effective_status"] == "INCOMPLETE")
-            readable = project_audit_markdown(result, args.lang)
+            trend = record_history(history_path, root, result["health"]) if args.history else None
+            if trend:
+                result["health"]["history"] = trend
+            readable = project_audit_markdown(result, args.lang, trend["change"] if trend else None)
             if args.summary:
                 summary_path.parent.mkdir(parents=True, exist_ok=True)
                 summary_path.write_text(readable, encoding="utf-8")
@@ -347,6 +387,7 @@ def main(argv: list[str] | None = None) -> int:
                     "unreadable_or_oversized_files": summary["unreadable_or_oversized_files"],
                     "manifest_included": "file_manifest" in result,
                     "suppressed": len(result["assessment"].get("suppressed", [])),
+                    "health": {"overall": result["health"]["overall"], "grade": result["health"]["grade"]},
                 }
                 if args.summary:
                     output["summary"] = str(summary_path)
@@ -359,6 +400,33 @@ def main(argv: list[str] | None = None) -> int:
                     output["workspace_findings"] = len(workspace["findings"])
             else:
                 output = result
+        elif args.command in ("map", "health"):
+            if args.command == "health" and args.history:
+                history_path = args.history.expanduser().resolve()
+                if history_path.is_relative_to(root):
+                    raise ValueError("Health history must be outside the target directory")
+            if args.command == "map" and args.output:
+                destination = args.output.expanduser().resolve()
+                if destination.is_relative_to(root):
+                    raise ValueError("Map output must be outside the target directory")
+            result = project_audit(root)
+            if args.command == "map":
+                output = result["architecture_map"]
+                rendered = map_markdown(output, args.lang)
+            else:
+                output = result["health"]
+                trend = record_history(history_path, root, output) if args.history else None
+                if trend:
+                    output["history"] = trend
+                labels = SUMMARY_TEXT[args.lang]
+                rendered = "\n".join(health_markdown(output, labels, trend["change"] if trend else None)) + "\n"
+            if args.command == "map" and args.output:
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_text(rendered if args.format == "markdown"
+                                       else json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            if args.format == "markdown":
+                print(rendered, end="")
+                return 0
         elif args.command == "db-audit":
             output = scan_database(root)
             if args.output:
