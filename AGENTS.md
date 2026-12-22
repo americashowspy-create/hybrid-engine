@@ -2,7 +2,33 @@
 
 This document is a **portable protocol**. ChatGPT, Codex, Claude, Cursor, CLI and other capable agents may follow it. It is not an executable plugin and does not grant tools or credentials.
 
-## Hybrid Guardian (v0.13.0) — optional per-target governance
+## Start here — find the section by task
+
+The sections below grew release by release. Use this map instead of reading them in order; every rule in the linked section still applies.
+
+| The user asks for | Read | Default permission |
+| --- | --- | --- |
+| A full audit, review of structure, or improvement plan | *HYBRID PROJECT AUDIT*, [docs/PROJECT_AUDIT.md](docs/PROJECT_AUDIT.md), [docs/DETECCAO.md](docs/DETECCAO.md) | Read-only |
+| A readable result for a non-developer | *v0.14.0 — detection, exceptions and readable summary* | Read-only |
+| A database risk review | *HYBRID DB-AUDIT*, [docs/DB_GUARD.md](docs/DB_GUARD.md) | Read-only, offline |
+| A specific bug fixed, or a feature built | *One-command handshake*, *Portable AI-agent work order* | Branch and draft PR only after authorization |
+| `HYBRID AUTO` with a GitHub URL | *HYBRID AUTO*, [docs/AGENT_AUTO.md](docs/AGENT_AUTO.md) | Grants no access by itself |
+| Work on a large repository | *auto-scoped audits*, *strict static coverage*, *exact-file scoping* | Read-only |
+| Continuity between agents, checkpoints, restoring | *Hybrid Guardian*, [docs/HYBRID_GUARDIAN.md](docs/HYBRID_GUARDIAN.md) | Opt-in; install only when asked |
+| A task journal in GitHub Issues | *Durable task journal* | Writes need `--apply` |
+| No shell or CI available | *Chat-only fallback* | Report `NOT_TESTED` |
+
+Rules that hold everywhere: identify the target separately from this framework; report `PASSED`, `FAILED` or `NOT_RUN` only from what actually ran; never merge, deploy, touch production, secrets or live data without specific authorization; never rephrase a request to get around a platform's security gate.
+
+## v0.14.0 — detection, exceptions and readable summary
+
+- For a person, run `hybrid project-audit --target PATH --format markdown` (Portuguese; `--lang en` for English) and relay it. It groups findings under *Corrigir primeiro*, *Corrigir depois* and *Manutenção*. The JSON report stays the source for agents.
+- New indicators include provider credentials, a private `.env` tracked by Git or missing from `.gitignore`, Supabase tables without row-level security in the SQL sources, and SQL built from strings. All remain `suspected`. The `.env` file is never opened and its name is not reported, only its directory. Missing RLS is inferred from migrations, not from the live database. See [docs/DETECCAO.md](docs/DETECCAO.md).
+- A target may hold `.hybrid-ignore.json`. Findings it matches are listed under `suppressed` with the project's written reason; they are **declared exceptions, not verified ones**. Report their count. Add or change an entry only after reviewing the finding and with the user's agreement, never to make a report look clean.
+- A tracked `.env` or a credential in source is not fixed by deleting it: say plainly that the values may be in the Git history and that rotation at the provider needs the owner's separate authorization. Never print the values.
+- Dependency vulnerabilities and Git history are still not checked. Say so instead of implying coverage.
+
+## Hybrid Guardian (v0.14.0) — optional per-target governance
 
 This framework includes `hybrid guardian init` and the standalone
 `python3 -m hybrid_engine.guardian` CLI. **Never install it in another
@@ -17,6 +43,16 @@ enforcement of the target's `main` requires branch rulesets with required
 `guardian-gate`, protected review and restricted bypass permissions.
 Save actual code changes with an authorized commit and push; checkpoint
 metadata is not a backup. Never auto-commit secrets or modify databases.
+
+Since v0.14.0, `guardian finish` reports every missing step at once and can
+append the note to the handoff and state documents (`--update-docs`), run the
+project's tests and record the real result (`--run-tests`), and push the
+feature branch (`--push`). `--run-tests` executes project code: use it only
+where running the project's tests is already authorized. A checkpoint whose
+`tests_source` is `declared` is the author's statement, not evidence.
+`guardian history` lists checkpoints; `guardian restore` opens a new branch at
+one and never resets, deletes or rewrites existing work. Do not use `git reset
+--hard` or force-push to "go back to a checkpoint".
 
 [Guardian installation and safeguards](docs/HYBRID_GUARDIAN.md).
 

@@ -1,4 +1,4 @@
-# Comece aqui — Hybrid Engine v0.11.2
+# Comece aqui — Hybrid Engine v0.14.0
 
 Guia para quem quer testar o Hybrid Engine público **sem precisar entender a implementação em Python**.
 
@@ -72,7 +72,7 @@ Confira se o agente realmente leu o `AGENTS.md` e executou `project-audit`; some
 
 [Guia de compatibilidade e diagnóstico de bloqueios](AGENT_COMPATIBILITY.md).
 
-## 3B. Indicadores de cobertura (v0.11.2 publicada)
+## 3B. Indicadores de cobertura
 
 O `project-audit` informa arquivos enumerados, elegíveis, atribuídos e
 pendentes sem exigir a publicação de nomes de arquivos. Em CI use
@@ -113,10 +113,12 @@ Sim. Com **Python 3.11+**, clone este repositório localmente (respeitando suas 
 ```bash
 python3 -m pip install .
 hybrid --version
-hybrid init --target /caminho/do/projeto
-hybrid inspect --target /caminho/do/projeto
-hybrid run --target /caminho/do/projeto --intent "auditoria"
+hybrid project-audit --target /caminho/do/projeto --format markdown
 ```
+
+O último comando imprime um **resumo em português**, com os itens agrupados em "Corrigir primeiro", "Corrigir depois" e "Manutenção". Ele só lê os arquivos; não altera nada. Veja [o que é detectado e como marcar um falso positivo](DETECCAO.md).
+
+Os comandos `hybrid init`, `hybrid inspect` e `hybrid run` continuam disponíveis; `run` grava planos e relatórios em uma pasta `.hybrid/` dentro do projeto.
 
 A CLI cria planos e relatórios, mas **não gera patches de IA por si só**. Para a auditoria remota, configure um `GH_TOKEN` de escopo mínimo **somente no seu ambiente local** e consulte [o guia GitHub](GITHUB_ADAPTER.md). Não envie tokens por mensagem.
 

@@ -9,7 +9,7 @@ from .enumeration import Enumeration, enumerate_tree
 
 SKIP_DIRS = frozenset({
     ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "dist", "build",
-    ".next", ".nuxt", ".hybrid", "__pycache__", ".pytest_cache", ".turbo",
+    ".next", ".nuxt", ".hybrid", ".hybrid-guardian", "__pycache__", ".pytest_cache", ".turbo",
     "coverage", ".cache", "vendor", "target",
 })
 SCAN_EXT = frozenset({".py", ".js", ".jsx", ".ts", ".tsx", ".sql", ".prisma", ".rules", ".json", ".toml", ".yml", ".yaml"})
@@ -31,6 +31,18 @@ TIMESTAMP_NO_TZ = re.compile(r"\b(?:created_at|updated_at|paid_at|expires_at|dat
 DESTRUCTIVE = re.compile(r"\b(?:DROP\s+TABLE|TRUNCATE\s+(?:TABLE\s+)?|ALTER\s+TABLE\b[^;\n]*\bDROP\s+COLUMN)\b", re.IGNORECASE)
 HIGH_OFFSET = re.compile(r"\bOFFSET\s+(\d+)\b", re.IGNORECASE)
 DEPENDENCIES = re.compile(r'@supabase/supabase-js|drizzle-orm|prisma|sqlalchemy|psycopg|pymongo|mongoose|firebase|"(?:pg|mysql2)"', re.IGNORECASE)
+
+CREATE_TABLE = re.compile(
+    r"\bCREATE\s+(?:UNLOGGED\s+)?TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?((?:\"[^\"]+\"|[\w$]+)(?:\s*\.\s*(?:\"[^\"]+\"|[\w$]+))?)",
+    re.IGNORECASE)
+ENABLE_RLS = re.compile(
+    r"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?((?:\"[^\"]+\"|[\w$]+)(?:\s*\.\s*(?:\"[^\"]+\"|[\w$]+))?)"
+    r"\s+(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b", re.IGNORECASE)
+DROP_TABLE = re.compile(
+    r"\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?((?:\"[^\"]+\"|[\w$]+)(?:\s*\.\s*(?:\"[^\"]+\"|[\w$]+))?)", re.IGNORECASE)
+SQL_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+MAX_SQL_FILES = 2000
+MAX_SQL_TOTAL_BYTES = 32 * 1024 * 1024
 
 CATEGORIES = ("security", "backup", "cost", "transactions", "modeling", "migrations", "performance")
 VERIFY_LIVE = {
@@ -183,3 +195,77 @@ def scan_database(root: Path, *, enumeration: Enumeration | None = None, reader=
             f"At most {MAX_FILES} candidate files, {MAX_BYTES} bytes per file and {MAX_FINDINGS} findings are collected.",
         ],
     }
+
+
+def _public_table(identifier: str) -> str | None:
+    """Normalize a table name; only the exposed ``public`` schema is in scope."""
+    parts = [part.strip().strip('"').lower() for part in identifier.split(".")]
+    if len(parts) == 2:
+        return parts[1] if parts[0] == "public" else None
+    return parts[0]
+
+
+def scan_rls_coverage(root: Path, files: list[str], *, reader=None) -> dict:
+    """Find Supabase tables created without row-level security in any migration.
+
+    Reads only ``.sql`` files under a ``supabase`` directory, across the whole
+    inventory, so the result does not depend on per-batch file limits. It is a
+    source-level indicator: the live database may differ from the migrations.
+    """
+    reader = reader or read_source
+    sql_files = sorted(rel for rel in files if rel.lower().endswith(".sql")
+                       and ("supabase/" in "/" + rel.lower()))
+    result = {"sql_files_considered": len(sql_files), "sql_files_read": 0,
+              "status": "NOT_APPLICABLE", "findings": []}
+    if not sql_files:
+        return result
+    if len(sql_files) > MAX_SQL_FILES:
+        result["status"] = "INCOMPLETE"
+        return result
+    created: dict[str, tuple[str, int]] = {}
+    protected: set[str] = set()
+    dropped: set[str] = set()
+    total = 0
+    for rel in sql_files:
+        try:
+            data = reader(root, rel, MAX_BYTES)
+            total += len(data)
+            if b"\x00" in data or total > MAX_SQL_TOTAL_BYTES:
+                raise ValueError("unsupported SQL source")
+            text = data.decode("utf-8")
+        except (OSError, ValueError, UnicodeDecodeError):
+            result["status"] = "INCOMPLETE"  # A missing ENABLE could be in the unread file.
+            return result
+        result["sql_files_read"] += 1
+        # Blank out comments but keep line numbers stable.
+        text = SQL_BLOCK_COMMENT.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+        text = "\n".join(line.split("--", 1)[0] for line in text.splitlines())
+        for match in CREATE_TABLE.finditer(text):
+            name = _public_table(match.group(1))
+            if name:
+                created.setdefault(name, (rel, text.count("\n", 0, match.start()) + 1))
+                dropped.discard(name)
+        for match in ENABLE_RLS.finditer(text):
+            name = _public_table(match.group(1))
+            if name:
+                protected.add(name)
+        for match in DROP_TABLE.finditer(text):
+            name = _public_table(match.group(1))
+            if name:
+                dropped.add(name)
+    result["status"] = "CHECKED"
+    result["tables_seen"] = len(created)
+    for name in sorted(created):
+        if name in protected or name in dropped:
+            continue
+        rel, line = created[name]
+        if len(result["findings"]) >= MAX_FINDINGS:
+            result["status"] = "INCOMPLETE"
+            break
+        result["findings"].append({
+            "rule": "TABLE_WITHOUT_RLS", "category": "security", "severity": "high",
+            "confidence": "suspected", "path": rel, "line": line,
+            "message": ("A table in the public schema is created without an ENABLE ROW LEVEL SECURITY "
+                        "statement in any Supabase SQL file; verify the effective live policy."),
+        })
+    return result

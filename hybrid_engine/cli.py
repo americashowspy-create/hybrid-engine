@@ -10,6 +10,7 @@ from .audit import scan
 from .db_guard import scan_database
 from .assessment import assess_project, assessment_markdown
 from .project_audit import project_audit
+from .summary import project_audit_markdown
 from .advisor import advise, advice_markdown, load_assessment
 from .advice_handoff import export_advice_package
 from .evidence_bridge import import_evidence, evidence_markdown
@@ -63,8 +64,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="hybrid", description="Agent-agnostic workflow orchestration")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
+    basic_help = {
+        "init": "Create the local .hybrid state folder in a project",
+        "inspect": "Quick read-only scan for credentials and risky code patterns",
+        "run": "Route a request, save a plan and a report under .hybrid",
+        "status": "Show the last saved run for a project",
+    }
     for command in ("init", "inspect", "run", "status"):
-        p = sub.add_parser(command)
+        p = sub.add_parser(command, help=basic_help[command])
         p.add_argument("--target", type=Path, default=Path("."))
         if command == "run":
             p.add_argument("--intent", required=True, help="Request in natural language; e.g. HYBRID AUDIT-FIX")
@@ -85,6 +92,12 @@ def main(argv: list[str] | None = None) -> int:
                                 help="Disable automatic bounded file batches when the single scan truncates")
     project_parser.add_argument("--strict-coverage", action="store_true",
                                 help="Exit 1 if the effective static coverage is incomplete; still emit the report")
+    project_parser.add_argument("--format", choices=("json", "markdown"), default="json",
+                                help="markdown prints a readable summary grouped by priority")
+    project_parser.add_argument("--lang", choices=("pt", "en"), default="pt",
+                                help="Language of the readable summary (default: pt)")
+    project_parser.add_argument("--summary", type=Path,
+                                help="Also write the readable summary to this path (outside the target)")
     project_parser.add_argument("--include-file-manifest", action="store_true",
                                 help="Opt in to private relative path lists (requires --output)")
 
@@ -92,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         "guardian", help="Opt-in Guardian + Checkpoint for an authorized Git repository")
     guardian_parser.add_argument(
         "guardian_args", nargs=argparse.REMAINDER,
-        help="Guardian command and flags: init/onboard/checkpoint/verify/finish/merge/upgrade/status")
+        help="Guardian command and flags: init/onboard/checkpoint/verify/finish/history/restore/merge/upgrade/status")
 
     advisor = sub.add_parser("advise", help="Offline implementation review orders from an assessment")
     advisor.add_argument("--report", type=Path, required=True)
@@ -293,12 +306,26 @@ def main(argv: list[str] | None = None) -> int:
                 destination = args.output.expanduser().resolve()
                 if destination.is_relative_to(root):
                     raise ValueError("Project audit output must be outside the target directory")
+            if args.summary:
+                summary_path = args.summary.expanduser().resolve()
+                if summary_path.is_relative_to(root):
+                    raise ValueError("Project audit summary must be outside the target directory")
             result = project_audit(
                 root, auto_scope=not args.no_auto_scope,
                 include_manifest=args.include_file_manifest)
             summary = result["coverage_summary"]
             strict_coverage_failed = (
                 args.strict_coverage and summary["effective_status"] == "INCOMPLETE")
+            readable = project_audit_markdown(result, args.lang)
+            if args.summary:
+                summary_path.parent.mkdir(parents=True, exist_ok=True)
+                summary_path.write_text(readable, encoding="utf-8")
+            if args.format == "markdown":
+                if args.output:
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    destination.write_text(readable, encoding="utf-8")
+                print(readable, end="")
+                return 1 if strict_coverage_failed else 0
             if args.output:
                 path = write_json(destination, result)
                 output = {
@@ -319,7 +346,10 @@ def main(argv: list[str] | None = None) -> int:
                     "general_files_scanned": summary["general_files_scanned"],
                     "unreadable_or_oversized_files": summary["unreadable_or_oversized_files"],
                     "manifest_included": "file_manifest" in result,
+                    "suppressed": len(result["assessment"].get("suppressed", [])),
                 }
+                if args.summary:
+                    output["summary"] = str(summary_path)
                 if "workspace" in result:
                     workspace = result["workspace"]
                     output["workspace_status"] = workspace["status"]

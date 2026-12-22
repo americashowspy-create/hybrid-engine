@@ -1,6 +1,6 @@
 # Audit Intelligence, System Design e Evidence Bridge — documentação técnica
 
-Os módulos iniciais chegaram à `main` na PR #15 (v0.10.0). A versão pública atual é **v0.11.2**, com 287 testes e CI hospedado aprovado na [PR #20](https://github.com/americashowspy-create/hybrid-engine/pull/20) e na [main](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44288317307). Os registros de CI antigo abaixo são históricos, não o estado atual.
+Os módulos iniciais chegaram à `main` na PR #15 (v0.10.0). A v0.11.2 teve 287 testes e CI hospedado aprovado na [PR #20](https://github.com/americashowspy-create/hybrid-engine/pull/20) e na [main](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44288317307). A v0.14.0 acrescentou regras, exceções com justificativa e o resumo legível, descritos em [Detecção](DETECCAO.md); o assessment schema v1 ganhou apenas campos aditivos (`suppressed`, `suppressions`, `coverage.env_exposure`, `coverage.rls_coverage`). Os registros de CI antigo abaixo são históricos, não o estado atual.
 Implementação experimental, offline e independente de agente/LLM. Não é pentest,
 certificação de segurança ou verificação de comportamento em produção.
 

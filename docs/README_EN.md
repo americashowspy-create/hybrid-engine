@@ -2,7 +2,7 @@
 
 **From a plain-language request to a reviewable pull request, with explicit risk and verification gates.**
 
-Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.13.0 on main, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
+Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.14.0, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
 
 **[Português](../README.md)** · [Portable agent protocol](../AGENTS.md) · [ChatGPT AUTO guide](CHATGPT_AUTO.md) · [Security](SECURITY.md) · [Contribution guide](../CONTRIBUTING.md)
 
@@ -35,6 +35,15 @@ Report blocked permissions and missing tools explicitly.
 ```
 
 A URL grants neither execution tools nor repository access. Read-only integrations cannot create PRs by themselves. This protocol does **not** mean every agent platform has completed independent integration testing.
+
+## v0.14.0 — wider detection, readable summary, one-step Guardian
+
+- **Readable summary:** `project-audit --format markdown --lang en` groups findings into *Fix first*, *Fix next* and *Maintenance*, and restates what was not verified. `--summary PATH` writes it next to the JSON report.
+- **Detection:** provider credentials (Stripe, OpenAI, Anthropic, Slack, Resend, SendGrid, Google, Supabase `service_role` JWT), private `.env` files tracked by Git or missing from `.gitignore` (the file is never opened), Supabase tables created without row-level security, SQL built from strings, and several risky-code indicators.
+- **Justified exceptions:** a project may keep `.hybrid-ignore.json`; matching findings move to a visible, counted `suppressed` list. Entries need a written reason.
+- **Guardian:** `finish` reports every missing step at once and accepts `--update-docs`, `--run-tests` (records a real result in the checkpoint) and `--push`; `history` lists checkpoints with their commits; `restore` opens a new branch at a checkpoint without discarding anything.
+
+Dependency vulnerabilities, Git history and live database state remain out of scope. The full rule list is in [DETECCAO.md](DETECCAO.md) (Portuguese).
 
 ## v0.11.1 — large project audits
 
@@ -109,7 +118,9 @@ A separate agent/developer must supply and review the change-set JSON. The bundl
 
 ## Security, cost and maturity
 
-**Current v0.11.2 validation:** 287 Python 3.11 tests passed on [PR #20](https://github.com/americashowspy-create/hybrid-engine/pull/20), with successful CI and CLI smoke on the [merged main commit](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44288317307). External Codex validation of the v0.11.1 batch engine reported 261 eligible files handled in two batches; this does not certify all platforms or production security.
+**v0.14.0 validation:** 348 tests passed locally on Python 3.11, 3.12 and 3.13 on the release branch; check the release PR for the hosted CI result.
+
+**v0.11.2 validation:** 287 Python 3.11 tests passed on [PR #20](https://github.com/americashowspy-create/hybrid-engine/pull/20), with successful CI and CLI smoke on the [merged main commit](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44288317307). External Codex validation of the v0.11.1 batch engine reported 261 eligible files handled in two batches; this does not certify all platforms or production security.
 
 **Historical v0.10.0 offline beta validation:** 251/251 Python 3.11 tests passed on the maintainer's Mac. A separate Radar Artístico checkout produced 12 suspected findings and 12 review orders with `BOUNDED_COMPLETE` scoped coverage and no repository changes. The hosted CI is **NOT VERIFIED** because GitHub Actions failed without retrievable logs while its included usage was exhausted. Earlier v0.9: 135 Python tests passed; its previous Radar pilot reported six suspected SQL policy findings.
 

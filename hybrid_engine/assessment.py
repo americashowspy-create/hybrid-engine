@@ -6,7 +6,9 @@ import html
 from pathlib import Path
 
 from .audit import SCANNABLE, SKIP_DIRS, scan
-from .db_guard import scan_database
+from .db_guard import scan_database, scan_rls_coverage
+from .env_guard import scan_env_exposure
+from .suppressions import apply_suppressions, load_suppressions
 from .source_io import read_source, SourceReader
 from .structure import analyze_structure, is_generated
 from .packages import analyze_packages
@@ -80,6 +82,63 @@ GUIDANCE = {
         "A migration contains a potentially destructive statement.",
         "Review data preservation, backups and a tested rollback on a disposable database.",
         "Migration and rollback are validated outside production."),
+    "ENV_FILE_TRACKED": (
+        "A private environment file is recorded in the Git index; its values may be in the history.",
+        "Without printing values, confirm which credentials the file holds. Stop tracking the file, add an ignore rule, "
+        "and obtain separate authorization to rotate every credential it contained; removing the file does not revoke them.",
+        "The file is untracked and ignored, and rotation of each exposed credential is recorded privately."),
+    "ENV_FILE_NOT_IGNORED": (
+        "A private environment file is not covered by any .gitignore rule.",
+        "Add an ignore rule for private environment files and keep a value-free example file for documentation.",
+        "Git reports the file as ignored and no private environment file is tracked."),
+    "TABLE_WITHOUT_RLS": (
+        "A public-schema table is created without row-level security in the Supabase SQL sources.",
+        "Check the effective live state with an authorized read-only query, then propose ENABLE ROW LEVEL SECURITY "
+        "with explicit role-specific policies in a reviewed migration; do not apply it during assessment.",
+        "Authorized access tests show that anonymous and unrelated users cannot read or change the table."),
+    "SQL_STRING_BUILDING": (
+        "SQL text appears to be assembled with string interpolation.",
+        "Trace every interpolated value to its origin. Where any part can come from a request or user, "
+        "replace interpolation with parameters or the query builder's bound values.",
+        "A regression test proves that hostile input is treated as data, not as SQL."),
+    "DATABASE_URL_WITH_PASSWORD": (
+        "A database connection URL in source appears to embed a password.",
+        "Confirm privately whether the password is real. Move the URL to server-side configuration and, "
+        "if it was real, obtain separate authorization to rotate it.",
+        "No connection password remains in source or history going forward; rotation is recorded privately."),
+    "HARDCODED_CREDENTIAL": (
+        "A credential-like literal is assigned directly in source.",
+        "Confirm privately whether the value is a real secret; move real secrets to server-side configuration "
+        "and rotate them with separate authorization.",
+        "The literal is removed or documented as non-secret; any real secret is rotated."),
+    "DOM_HTML_INJECTION": (
+        "HTML is written into the page through a raw DOM sink.",
+        "Trace the value's origin; use text assignment for plain text or a maintained sanitizer for trusted markup.",
+        "A test with hostile markup shows that scripts do not execute."),
+    "PY_SHELL_TRUE": (
+        "A command is executed through a shell.",
+        "Verify that no external input reaches the command; prefer an argument list without a shell.",
+        "A test shows that shell metacharacters in input are not interpreted."),
+    "PY_UNSAFE_DESERIALIZE": (
+        "An unsafe deserialization API is used.",
+        "Confirm that the data never comes from an untrusted source; prefer a data-only format or a safe loader.",
+        "Untrusted input is rejected or parsed with a data-only loader, covered by a test."),
+    "PY_DYNAMIC_EXEC": (
+        "Code is evaluated dynamically.",
+        "Trace the evaluated text to its origin and replace evaluation with a bounded parser where input is external.",
+        "External input cannot reach dynamic evaluation, covered by a test."),
+    "JS_EVAL": (
+        "Dynamic code evaluation was observed; input provenance is unknown.",
+        "Trace arguments to eval and determine whether input is attacker-controlled; prefer a bounded parser when applicable.",
+        "Document input provenance and test rejection of executable untrusted input."),
+    "TLS_VERIFY_DISABLED": (
+        "TLS certificate verification appears to be disabled.",
+        "Confirm whether the code path can run outside local development; restore verification and trust the correct CA instead.",
+        "Production paths verify certificates; any development-only exception is explicit and isolated."),
+    "CORS_WILDCARD": (
+        "A wildcard CORS origin is configured.",
+        "Confirm that the endpoint is public and never combined with credentials; otherwise list allowed origins.",
+        "Private or credentialed endpoints reject unlisted origins, covered by a test."),
 }
 DEFAULT_GUIDANCE = (
     "The source contains a heuristic indicator, not a verified defect.",
@@ -251,6 +310,25 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
         finding['related_paths'] = issue['related_paths']
         finding['metrics'] = issue['metrics']
         findings.append(finding)
+    # Whole-project checks run once, on the unscoped assessment, so that batch
+    # limits cannot hide a tracked environment file or an ENABLE statement.
+    env_exposure = {"private_env_files": ignored_sensitive, "git_index": "NOT_CHECKED",
+                    "truncated": False, "findings": []}
+    rls_coverage = {"status": "NOT_CHECKED_IN_SCOPED_RUN", "findings": []}
+    if selected is None:
+        env_exposure = scan_env_exposure(root, tree.files)
+        findings.extend(
+            _finding("audit", item["rule"], item["severity"], "security",
+                     item["path"], item["line"], item["message"])
+            for item in env_exposure["findings"])
+        rls_coverage = scan_rls_coverage(root, tree.files, reader=reader)
+        findings.extend(
+            _finding("db_guard", item["rule"], item["severity"], item["category"],
+                     item["path"], item["line"], item["message"])
+            for item in rls_coverage["findings"])
+    suppression_state = load_suppressions(root)
+    detected = len(findings)
+    findings, suppressed = apply_suppressions(findings, suppression_state)
     findings.sort(key=lambda x: (SEVERITY_ORDER.get(x["severity"], 9),
                                  x["context"] == "test_source",
                                  x["category"], x["path"], x["line"], x["rule"], x["id"]))
@@ -276,7 +354,8 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
 
     incomplete = (bool(packages['incomplete']) or bool(structure['incomplete']) or truncated or skipped > 0 or arch_skipped > 0 or
                   general["truncated"] or general["files_skipped"] > 0 or
-                  database["status"] == "INCOMPLETE")
+                  database["status"] == "INCOMPLETE" or rls_coverage["status"] == "INCOMPLETE"
+                  or env_exposure["truncated"])
     status = "INCOMPLETE" if incomplete else "REVIEW_REQUIRED" if findings else "NO_FINDINGS"
     return {
         "schema_version": 1, "mode": "static_read_only", "status": status,
@@ -296,6 +375,8 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
             "db_files_skipped": database["files_skipped"],
             "truncated": truncated or general["truncated"] or database["truncated"],
             "db_findings_truncated": database["findings_truncated"],
+            "env_exposure": {k: v for k, v in env_exposure.items() if k != "findings"},
+            "rls_coverage": {k: v for k, v in rls_coverage.items() if k != "findings"},
         },
         "database_signals": database["database_signals"], "structure": structure, "packages": packages,
         "summary": {
@@ -303,8 +384,17 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
                 x["context"] == "application_source" for x in findings),
             "test_source_findings": sum(
                 x["context"] == "test_source" for x in findings),
+            "detected_before_suppression": detected,
+            "suppressed_findings": len(suppressed),
         },
         "findings": findings, "recommendations": recommendations,
+        "suppressed": suppressed,
+        "suppressions": {
+            "file": suppression_state["file"], "status": suppression_state["status"],
+            "valid_entries": len(suppression_state["entries"]),
+            "invalid_entries": suppression_state["invalid_entries"],
+            "note": "Suppressed findings are project-declared exceptions; they are listed, not verified.",
+        },
         "verification": {
             "tests": {"status": "NOT_RUN", "reason": "Assessment never executes project tests."},
             "live_database": database["verification"],
@@ -315,6 +405,9 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
             "NO_FINDINGS is not a security certification or a claim of full coverage.",
             "Only recognized files within the bounded scan were inspected; skipped/truncated work is incomplete.",
             "Test-code findings stay visible and are never automatically dismissed as fake secrets.",
+            "Only a justified entry in .hybrid-ignore.json moves a finding to the suppressed list; it stays reported.",
+            "Private .env contents are never opened; tracking is read from the Git index and ignore rules only.",
+            "Missing row-level security is inferred from Supabase SQL sources, not from the live database.",
             "Generated Supabase types can be exempted from the size heuristic, not other security rules.",
             "Secrets and matched source code excerpts are never included in the report.",
             "No real .env file, production database, network API, application script or test is accessed.",

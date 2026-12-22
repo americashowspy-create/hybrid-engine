@@ -1,5 +1,70 @@
 # Changelog
 
+## [0.14.0] — Detecção ampliada, relatório legível e Guardian em um passo
+
+### Detecção
+
+- 24 regras no scanner (eram 6): chaves de Stripe, OpenAI, Anthropic, Slack, Resend,
+  SendGrid e Google, tokens `github_pat_`, JWT `service_role` do Supabase (a chave
+  pública `anon` não é reportada), URL de banco com senha, credencial fixa no código,
+  SQL montado com texto, `innerHTML`, `shell=True`, `pickle`/`yaml.load`, `eval`/`exec`
+  em Python, verificação TLS desativada e CORS curinga. Todas com orientação no Advisor.
+- `ENV_FILE_TRACKED` e `ENV_FILE_NOT_IGNORED`: `.env` privado registrado no índice do
+  Git ou sem regra no `.gitignore`. O arquivo não é aberto, o `git` não é executado e o
+  relatório aponta a pasta, não o nome do arquivo.
+- `TABLE_WITHOUT_RLS`: tabela do schema `public` criada nas migrações do Supabase sem
+  `ENABLE ROW LEVEL SECURITY`. Lê todos os `.sql` de `supabase/`, fora do limite de 250
+  arquivos; fica `INCOMPLETE`, sem acusar nada, se algum não puder ser lido.
+- A pasta `.hybrid-guardian/` deixa de ser analisada como código do projeto.
+
+### Exceções com justificativa
+
+- `.hybrid-ignore.json` na raiz do alvo move falsos positivos revisados para a lista
+  `suppressed`, que continua no relatório e na contagem. Justificativa obrigatória;
+  entradas inválidas ou do tipo "tudo em todos os arquivos" são recusadas e contadas.
+- O próprio Hybrid declara como exceção os dados sintéticos de `tests/`.
+
+### Relatório legível
+
+- `project-audit --format markdown` imprime um resumo em português (ou `--lang en`),
+  agrupado em "Corrigir primeiro", "Corrigir depois" e "Manutenção", com as exceções
+  declaradas e o que não foi verificado. `--summary CAMINHO` grava o resumo junto do JSON.
+- `init`, `inspect`, `run` e `status` passam a ter descrição na ajuda.
+
+### Guardian
+
+- `finish` lista de uma vez tudo o que falta, com o comando para resolver cada item.
+- `finish --update-docs` anexa a nota a `HANDOFF.md` e `CURRENT_STATE.md`; `--run-tests`
+  e `--test-command` rodam os testes do projeto e gravam o resultado real no checkpoint;
+  `--push` envia a branch de trabalho. Falha em qualquer etapa não deixa resíduo.
+- `history` lista checkpoints com o commit de cada um. `restore` abre uma branch nova no
+  commit do checkpoint, sem apagar nem reescrever nada.
+- `init` pré-preenche arquitetura e estado com sinais detectados (`NOT_VERIFIED`) e
+  nunca reescreve documentos de contexto existentes.
+- `status` avisa sobre arquivos com nome de segredo rastreados pelo Git.
+- O workflow gerado usa `actions/checkout@v5` e `actions/setup-python@v6`.
+- `guardian upgrade` a partir da 0.13.0 foi exercitado de ponta a ponta.
+
+### Compatibilidade
+
+- Assessment schema v1 mantido; campos novos são aditivos (`suppressed`, `suppressions`,
+  `coverage.env_exposure`, `coverage.rls_coverage`, contagens em `summary`).
+- Projetos auditados antes podem ver **mais achados** com as mesmas fontes. Uma
+  verificação de RLS incompleta torna a cobertura `INCOMPLETE`.
+- Checkpoints ganham `tests_source` e, quando houver execução, `tests_evidence`;
+  checkpoints antigos continuam válidos.
+
+### Validação e limites
+
+- **348 testes aprovados localmente** em Python 3.11, 3.12 e 3.13 (31 novos). O CI passa
+  a rodar nas três versões; o resultado hospedado deve ser lido na PR, não presumido.
+- Projeto de exemplo com falhas propositais: de 4 achados leves para 14, incluindo
+  `.env` no Git, chave do Stripe, tabelas sem RLS e SQL montado com texto.
+- Continuam fora do alcance: bibliotecas vulneráveis, histórico do Git, conteúdo de
+  `.env`, estado real do banco. Compatibilidade de SARIF de ferramentas externas com o
+  `evidence-import` **não foi verificada**. Nenhum projeto real de terceiros foi auditado
+  nesta versão.
+
 ## [0.13.0] — Guardian `finish`, `merge` e `upgrade`
 
 - `guardian upgrade`: atualiza num projeto apenas os arquivos do próprio Guardian

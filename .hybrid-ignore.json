@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "ignore": [
+    {
+      "rule": "*",
+      "path": "tests/**",
+      "reason": "Synthetic fixtures written to exercise the scanners; no real credential, database or runtime path."
+    }
+  ]
+}

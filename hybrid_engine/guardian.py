@@ -7,10 +7,14 @@ Usage:
     python -m hybrid_engine.guardian finish --target PATH --base-ref main --note '...' --apply
     python -m hybrid_engine.guardian merge --target PATH --pr 12 --apply
     python -m hybrid_engine.guardian upgrade --target PATH --apply
+    python -m hybrid_engine.guardian history --target PATH
+    python -m hybrid_engine.guardian restore --target PATH --checkpoint ID --apply
 
-Only ``merge`` contacts GitHub, through the user's own authenticated ``gh``.
-This file is self-contained and copied into a guarded target, so its CI requires
-no private Hybrid installation and executes no target application code.
+Only ``merge`` and ``finish --push`` contact a remote, through the user's own
+authenticated ``gh`` and ``git``. This file is self-contained and copied into a
+guarded target, so its CI requires no private Hybrid installation. The CI gate
+(``verify``) executes no target application code; project tests run only when
+a person or agent explicitly asks ``finish`` for ``--run-tests``.
 """
 from __future__ import annotations
 
@@ -22,11 +26,13 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import subprocess
 import sys
 import tempfile
+import time
 
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 GUARD_DIR = ".hybrid-guardian"
 CHECKPOINT_DIR = f"{GUARD_DIR}/checkpoints"
 ONBOARD_DIR = f"{GUARD_DIR}/onboarding"
@@ -50,6 +56,11 @@ LEGACY_SHA256 = {
     "CLAUDE.md": "3ef8e6658dd7e2c09bf003594af099f1ffaf9ffec943f2130e8082c6bc45d377",
 }
 GATE_CHECK = "guardian-gate"
+CONTEXT_DIR = f"{GUARD_DIR}/context"
+STATE_DOCS = (f"{CONTEXT_DIR}/HANDOFF.md", f"{CONTEXT_DIR}/CURRENT_STATE.md")
+CHECKPOINT_ID = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}")
+TEST_TIMEOUT_SECONDS = 900
+MAX_TRACKED_FILES = 20000
 SECRET_NAME = re.compile(
     r"(?:\.env(?:\..+)?|.+\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519))",
     re.IGNORECASE)
@@ -132,6 +143,8 @@ Before proposing or editing code in this repository:
    `CURRENT_STATE.md` and `HANDOFF.md` to reflect code or configuration changes;
    record a checkpoint using the command in `{GUARD_DIR}/README.md`, and commit
    that checkpoint alongside the reviewed change. Repeat after further edits.
+   `python3 {GUARD_SCRIPT} finish --target . --base-ref origin/main --note "what changed" --update-docs`
+   previews all of that in one step and lists everything still missing.
 6. Run safe tests when authorized; report PASSED/FAILED/NOT_RUN without guessing.
 7. Never commit secrets, run unknown scripts, publish private code, bypass a gate,
    merge, or deploy without the corresponding authorization.
@@ -150,7 +163,7 @@ def _context_templates() -> dict[str, str]:
         f"{d}/CURRENT_STATE.md": "# Current validated state\n\nDocument working features, known defects, branches/PRs, tests, deployed versions and unresolved risks.\n\n**Status:** NOT_VERIFIED — do not assume this document proves production state.\n",
         f"{d}/HANDOFF.md": "# Handoff for the next developer or AI agent\n\n## Last work\nNot yet recorded.\n\n## What must not regress\nSee DECISIONS.md.\n\n## Open work / blockers\nNot yet verified.\n\n## Next safe steps\nInspect Git state and create a branch before changes.\n",
         f"{GUARD_DIR}/README.md": f"""# Hybrid Guardian installed in this repository\n\nRead `{POLICY_PATH}`, all documents in `context/`, and the root `AGENTS.md`.\n\nCommands (no third-party Python modules needed):\n\n- Status: `python3 {GUARD_SCRIPT} status --target .`\n- Onboard agent: `python3 {GUARD_SCRIPT} onboard --target . --agent "Codex" --acknowledge --apply`
-- Save checkpoint: `python3 {GUARD_SCRIPT} checkpoint --target . --base-ref origin/main --note 'what changed' --apply`\n- Verify PR: `python3 {GUARD_SCRIPT} verify --target . --base-ref origin/main`\n- Checkpoint, verify and commit together: `python3 {GUARD_SCRIPT} finish --target . --base-ref origin/main --note 'what changed' --apply`\n- Merge only when checks are green (needs `gh` and authorization): `python3 {GUARD_SCRIPT} merge --target . --pr NUMBER --apply`\n\nA checkpoint writes a **JSON metadata file**, not a Git commit or a backup.\nCommit and push your work and checkpoint to preserve it remotely.\nAutomatic merge protection requires GitHub repository rulesets configured by an admin.\nSee `GITHUB_SETUP.md`.\n""",
+- Save checkpoint: `python3 {GUARD_SCRIPT} checkpoint --target . --base-ref origin/main --note 'what changed' --apply`\n- Verify PR: `python3 {GUARD_SCRIPT} verify --target . --base-ref origin/main`\n- Checkpoint, verify and commit together: `python3 {GUARD_SCRIPT} finish --target . --base-ref origin/main --note 'what changed' --apply`\n- Same, also appending the note to HANDOFF/CURRENT_STATE, running the tests and pushing the branch: add `--update-docs --run-tests --push`\n- List checkpoints: `python3 {GUARD_SCRIPT} history --target . --format text`\n- Go back to a checkpoint on a new branch (nothing is discarded): `python3 {GUARD_SCRIPT} restore --target . --checkpoint ID --apply`\n- Merge only when checks are green (needs `gh` and authorization): `python3 {GUARD_SCRIPT} merge --target . --pr NUMBER --apply`\n\nA checkpoint writes a **JSON metadata file**, not a Git commit or a backup.\nCommit and push your work and checkpoint to preserve it remotely.\nAutomatic merge protection requires GitHub repository rulesets configured by an admin.\nSee `GITHUB_SETUP.md`.\n""",
         f"{GUARD_DIR}/GITHUB_SETUP.md": """# Activate main-branch enforcement (repository administrator)\n\n1. Install this change in a PR and merge it after review.\n2. GitHub → Settings → Rules → Rulesets (or Branch protection) → create a rule targeting `main`.\n3. Require a pull request to merge; require approvals (and CODEOWNERS review for stricter governance).\n4. Require status check **`guardian-gate`** from workflow **Hybrid Guardian**.\n5. Block force pushes and deletions; ensure restrictions cover admins if supported.\n6. Review allowed bypass actors, merge queues, required checks, and repository plan limitations.\n7. Test with a safe PR that lacks a checkpoint: required check must fail and block merge.\n8. Enable versioned backups independently for databases, storage, and production configuration.\n\n**Crucial:** a generated workflow is not enforceable until a GitHub ruleset\nrequires its status check. Those with administrative/bypass privileges may\nstill alter protections. Rules are not installed remotely by the CLI.\n\n**Trust note:** PR code can modify its in-repository checker or workflow.\nConfigure CODEOWNERS protection for these paths and require trusted approval.\nFor stronger guarantees, move the check to a pinned external trusted action\nwhose execution and required check cannot be changed by the PR author.\n""",
     }
 
@@ -169,11 +182,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Verify protected project state
@@ -186,6 +199,71 @@ jobs:
             python3 {GUARD_SCRIPT} status --target .
           fi
 """
+
+
+def _tracked_files(root: Path) -> list[str]:
+    result = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True,
+                            timeout=30, check=False)
+    if result.returncode:
+        return []
+    names = [p.decode("utf-8", "replace") for p in result.stdout.split(b"\x00") if p]
+    return names[:MAX_TRACKED_FILES]
+
+
+def _detected_context(root: Path) -> tuple[str, str]:
+    """Starting notes from tracked file names and package metadata only.
+
+    Nothing is executed and no source is interpreted; every line is a hint for
+    the project owner to confirm, which is why both sections say NOT_VERIFIED.
+    """
+    files = _tracked_files(root)
+    names = set(files)
+    top = sorted({f.split("/", 1)[0] for f in files if "/" in f} - {GUARD_DIR, ".github"})
+    signals = [label for label, markers in (
+        ("Node.js", ("package.json",)), ("TypeScript", ("tsconfig.json",)),
+        ("Next.js", ("next.config.js", "next.config.mjs", "next.config.ts")),
+        ("Vite", ("vite.config.ts", "vite.config.js")),
+        ("Python", ("pyproject.toml", "requirements.txt", "setup.py")),
+        ("Supabase", ("supabase/config.toml",)), ("Docker", ("Dockerfile", "docker-compose.yml", "compose.yml")),
+        ("Vercel", ("vercel.json",)),
+    ) if any(m in names for m in markers)]
+    scripts: list[str] = []
+    package = root / "package.json"
+    if "package.json" in names and package.is_file() and not package.is_symlink():
+        try:
+            if package.stat().st_size <= 256 * 1024:
+                data = json.loads(package.read_text(encoding="utf-8"))
+                found = data.get("scripts") if isinstance(data, dict) else None
+                if isinstance(found, dict):
+                    scripts = sorted(k for k in found if isinstance(k, str)
+                                     and re.fullmatch(r"[\w:.-]{1,40}", k))[:20]
+        except (OSError, ValueError):
+            scripts = []
+    migrations = sum(1 for f in files if f.endswith(".sql") and "migration" in f.lower())
+    tests = sum(1 for f in files if re.search(r"(^|/)(tests?|__tests__)/|\.(test|spec)\.[jt]sx?$|(^|/)test_[^/]+\.py$", f))
+    workflows = sorted(f.rsplit("/", 1)[-1] for f in files
+                       if f.startswith(".github/workflows/") and f.endswith((".yml", ".yaml")))[:20]
+
+    def listed(values: list[str]) -> str:
+        return ", ".join(f"`{v}`" for v in values) if values else "none detected"
+
+    architecture = "\n".join([
+        "", "## Detected at install (NOT_VERIFIED)", "",
+        "Read from tracked file names and `package.json` script names only. Confirm, correct and expand.", "",
+        f"- Stack signals: {', '.join(signals) or 'none detected'}",
+        f"- Top-level folders: {listed(top[:30])}",
+        f"- Package scripts: {listed(scripts)}",
+        f"- SQL migration files: {migrations}",
+        f"- Test files: {tests}",
+        f"- CI workflows: {listed(workflows)}", "",
+    ])
+    state = "\n".join([
+        "", "## Detected at install (NOT_VERIFIED)", "",
+        f"- Branch: `{_run_git(root, 'branch', '--show-current', allow_failure=True) or 'detached'}`",
+        f"- Commit: `{_run_git(root, 'rev-parse', 'HEAD', allow_failure=True) or 'no commit yet'}`",
+        f"- Tracked files: {len(files)}", "",
+    ])
+    return architecture, state
 
 
 def _validate_branch(name: str) -> str:
@@ -237,6 +315,9 @@ def _build_install(root: Path, mode: str, default_branch: str, owner: str | None
         MANIFEST_PATH: _manifest(_managed_content(default_branch)),
         **_context_templates(),
     }
+    architecture, state = _detected_context(root)
+    files[f"{CONTEXT_DIR}/ARCHITECTURE.md"] += architecture
+    files[f"{CONTEXT_DIR}/CURRENT_STATE.md"] += state
     if owner:
         if not re.fullmatch(r"@[A-Za-z0-9_-]{1,39}(?:/[A-Za-z0-9_-]{1,39})?", owner):
             raise GuardianError("Owner must be @username or @organization/team")
@@ -293,6 +374,8 @@ def install(target: str, mode: str = "protected", default_branch: str = "main",
             desired[rel] = content
         if dest.is_dir():
             conflicts.append(rel)
+        elif dest.is_file() and rel.startswith(CONTEXT_DIR + "/"):
+            continue  # Project-owned once created; never compared or rewritten.
         elif dest.exists():
             old = dest.read_text(encoding="utf-8")
             if old != content:
@@ -507,7 +590,8 @@ def onboard(target: str, agent: str, acknowledge: bool = False,
 
 
 def save_checkpoint(target: str, base_ref: str, note: str, agent: str = "unspecified",
-                    tests: str = "NOT_RUN", apply: bool = False) -> dict:
+                    tests: str = "NOT_RUN", apply: bool = False,
+                    tests_evidence: dict | None = None) -> dict:
     root = _root(target)
     _load_policy(root)
     if not note.strip():
@@ -544,6 +628,9 @@ def save_checkpoint(target: str, base_ref: str, note: str, agent: str = "unspeci
         "agent": agent.strip() or "unspecified",
         "onboarding_id": onboard_id,
         "tests": tests,
+        # "declared" is a statement by the author; "executed_by_guardian" records a real run.
+        "tests_source": "executed_by_guardian" if tests_evidence else "declared",
+        **({"tests_evidence": tests_evidence} if tests_evidence else {}),
         "changed_paths": paths,
         "changed_paths_sha256": _path_hash(paths),
         "content_sha256": hashes,
@@ -655,12 +742,106 @@ def _looks_secret(path: str) -> bool:
     return bool(SECRET_NAME.fullmatch(name)) and not SECRET_TEMPLATE.fullmatch(name)
 
 
+def _detect_test_command(root: Path) -> list[str] | None:
+    """Recognize a conventional test entry point; never guess an arbitrary script."""
+    package = root / "package.json"
+    if package.is_file() and not package.is_symlink():
+        try:
+            scripts = json.loads(package.read_text(encoding="utf-8")).get("scripts", {})
+        except (OSError, ValueError, AttributeError):
+            scripts = {}
+        script = scripts.get("test") if isinstance(scripts, dict) else None
+        if isinstance(script, str) and script.strip() and "no test specified" not in script:
+            return ["npm", "test"]
+    pyproject = root / "pyproject.toml"
+    has_pytest = (root / "pytest.ini").is_file()
+    if pyproject.is_file() and not has_pytest:
+        try:
+            has_pytest = "[tool.pytest" in pyproject.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            has_pytest = False
+    if has_pytest:
+        return [sys.executable, "-m", "pytest", "-q"]
+    if (root / "tests").is_dir() and any((root / name).exists()
+                                         for name in ("pyproject.toml", "requirements.txt", "setup.py")):
+        return [sys.executable, "-m", "unittest", "discover", "-s", "tests"]
+    return None
+
+
+def _run_project_tests(root: Path, command: list[str]) -> tuple[dict, str]:
+    """Run the project's own tests on explicit request; output is never stored."""
+    started = time.monotonic()
+    try:
+        result = subprocess.run(command, cwd=root, capture_output=True, text=True,
+                                errors="replace", timeout=TEST_TIMEOUT_SECONDS, check=False)
+        code, tail = result.returncode, (result.stdout + result.stderr)[-1500:]
+    except FileNotFoundError:
+        raise GuardianError(f"Test command not found: {command[0]}") from None
+    except subprocess.TimeoutExpired:
+        code, tail = -1, f"timed out after {TEST_TIMEOUT_SECONDS} seconds"
+    evidence = {"command": command, "exit_code": code,
+                "duration_seconds": round(time.monotonic() - started, 1),
+                "executed_by": "guardian"}
+    return evidence, tail
+
+
+def _preflight(root: Path, policy: dict, base_ref: str, update_docs: bool) -> tuple[list[str], list[str]]:
+    """Everything the gate would reject, reported together with how to fix it."""
+    issues, fixes = [], []
+    if policy["mode"] == "guided":
+        return issues, fixes
+    paths = _git_status_paths(root, base_ref, include_untracked=True)
+    if not paths:
+        return issues, fixes
+    if not _onboarding_paths(root, base_ref=base_ref, include_untracked=True):
+        issues.append("no new agent onboarding record in this change")
+        fixes.append(f'python3 {GUARD_SCRIPT} onboard --target . --agent "YOUR NAME OR MODEL" '
+                     "--acknowledge --apply   (after reading the context documents)")
+    substantive = [p for p in paths if not p.startswith(GUARD_DIR + "/") and p not in AGENT_DOCS]
+    missing = [rel for rel in STATE_DOCS if rel not in paths]
+    if substantive and missing and not update_docs:
+        issues.extend(f"handoff/state document not updated in this change: {rel}" for rel in missing)
+        fixes.append("Edit those documents, or repeat finish with --update-docs to append the note to them")
+    return issues, fixes
+
+
+def _append_note(root: Path, note: str, agent: str) -> dict[Path, bytes]:
+    """Append a dated entry to the handoff and state documents; return the originals."""
+    stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    entry = f"\n### {stamp} — {agent.strip() or 'unspecified'}\n\n{note.strip()}\n"
+    originals = {}
+    for rel in STATE_DOCS:
+        path = _safe_path(root, rel)
+        if not path.is_file():
+            raise GuardianError(f"Missing context file: {rel}")
+        originals[path] = path.read_bytes()
+        text = originals[path].decode("utf-8")
+        if "## Work log" not in text:
+            text = text.rstrip("\n") + "\n\n## Work log\n"
+        _atomic_write(path, text.rstrip("\n") + "\n" + entry)
+    return originals
+
+
+def _push(root: Path, branch: str) -> dict:
+    try:
+        result = subprocess.run(["git", "-C", str(root), "push", "-u", "origin", branch],
+                                capture_output=True, text=True, timeout=180, check=False)
+    except subprocess.TimeoutExpired:
+        return {"pushed": False, "push_error": "git push timed out; the commit is still local"}
+    if result.returncode:
+        return {"pushed": False, "push_error": (result.stderr or result.stdout).strip()[-220:]}
+    return {"pushed": True}
+
+
 def finish(target: str, base_ref: str, note: str, agent: str = "unspecified",
            tests: str = "NOT_RUN", message: str | None = None,
-           include_untracked: bool = False, apply: bool = False) -> dict:
-    """Checkpoint, verify and commit in one step. Never pushes.
+           include_untracked: bool = False, apply: bool = False, *,
+           update_docs: bool = False, run_tests: bool = False,
+           test_command: str | None = None, push: bool = False) -> dict:
+    """Checkpoint, verify and commit in one step; push only on request.
 
-    A failed gate leaves no checkpoint, staged change or commit behind.
+    A failed gate leaves no checkpoint, document entry, staged change or commit
+    behind. The default branch is never committed to or pushed.
     """
     root = _root(target)
     policy = _load_policy(root)
@@ -669,6 +850,8 @@ def finish(target: str, base_ref: str, note: str, agent: str = "unspecified",
         raise GuardianError("Finish requires a feature branch, not the default branch or a detached HEAD")
     if _run_git(root, "ls-files", "--unmerged"):
         raise GuardianError("Resolve merge conflicts before finishing")
+    if not note.strip():
+        raise GuardianError("Checkpoint note cannot be empty")
     committed = set(_all_changed_paths(root, base_ref, ci=True))
     everything = _all_changed_paths(root, base_ref, ci=False)
     secret_paths = [p for p in everything if _looks_secret(p) and (root / p).exists()]
@@ -681,20 +864,76 @@ def finish(target: str, base_ref: str, note: str, agent: str = "unspecified",
                             + ", ".join(untracked[:10]))
     dirty = _run_git(root, "status", "--porcelain")
     if not dirty and verify(target, base_ref, ci=True)["status"] == "PASSED":
-        return {"status": "UP_TO_DATE", "branch": branch,
-                "head": _run_git(root, "rev-parse", "HEAD")}
-    saved = save_checkpoint(target, base_ref, note, agent, tests, apply=apply)
+        done = {"status": "UP_TO_DATE", "branch": branch, "head": _run_git(root, "rev-parse", "HEAD")}
+        if push and apply:
+            done.update(_push(root, branch))
+        return done
+    issues, fixes = _preflight(root, policy, base_ref, update_docs)
+    if issues:
+        return {"status": "BLOCKED", "branch": branch, "issues": issues, "next": fixes,
+                "committed": False}
+    command = None
+    if run_tests or test_command:
+        try:
+            command = shlex.split(test_command) if test_command else _detect_test_command(root)
+        except ValueError:
+            raise GuardianError("Unbalanced quotes in --test-command") from None
+        if not command:
+            raise GuardianError("No recognized test command; pass --test-command \"...\"")
     if not apply:
+        saved = save_checkpoint(target, base_ref, note, agent, tests, apply=False)
         return {"status": "PREVIEW", "branch": branch, "changed_files": saved["changed_files"],
-                "untracked_files": untracked, "tests": tests}
+                "untracked_files": untracked, "tests": "WILL_RUN" if command else tests,
+                "test_command": command, "update_docs": update_docs, "push": push,
+                "next": "Repeat with --apply to record the checkpoint and commit"}
+    evidence = None
+    if command:
+        evidence, tail = _run_project_tests(root, command)
+        tests = "PASSED" if evidence["exit_code"] == 0 else "FAILED"
+        if tests == "FAILED":
+            return {"status": "BLOCKED", "branch": branch, "committed": False, "tests": tests,
+                    "tests_evidence": evidence, "output_tail": tail,
+                    "issues": ["project tests failed; nothing was recorded or committed"],
+                    "next": ["Fix the failing tests and run finish again"]}
+        # "git add -A" follows; files the test run produced must be reviewed first.
+        produced = [p for p in _all_changed_paths(root, base_ref, ci=False)
+                    if p not in committed and p not in untracked
+                    and not p.startswith((CHECKPOINT_DIR + "/", ONBOARD_DIR + "/"))]
+        if produced:
+            return {"status": "BLOCKED", "branch": branch, "committed": False, "tests": tests,
+                    "issues": ["the test run created untracked files: " + ", ".join(produced[:10])],
+                    "next": ["Add them to .gitignore or remove them, then run finish again"]}
+    if agent == "unspecified":  # Same resolution the checkpoint uses.
+        for rel in reversed(_onboarding_paths(root, base_ref=base_ref, include_untracked=True)):
+            try:
+                record = json.loads(_safe_path(root, rel).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(record, dict) and record.get("kind") == "hybrid.guardian.onboarding.v1":
+                agent = str(record.get("agent_declared", agent))
+                break
+    originals = _append_note(root, note, agent) if update_docs else {}
+
+    def undo(checkpoint: Path | None) -> None:
+        if checkpoint is not None:
+            checkpoint.unlink(missing_ok=True)
+        for path, content in originals.items():
+            path.write_bytes(content)
+
+    try:
+        saved = save_checkpoint(target, base_ref, note, agent, tests, apply=True,
+                                tests_evidence=evidence)
+    except (GuardianError, OSError, subprocess.SubprocessError):
+        undo(None)
+        raise
     checkpoint_path = _safe_path(root, saved["path"])
     try:
         check = verify(target, base_ref)
     except (GuardianError, OSError, subprocess.SubprocessError):
-        checkpoint_path.unlink(missing_ok=True)
+        undo(checkpoint_path)
         raise
     if check["status"] != "PASSED":
-        checkpoint_path.unlink(missing_ok=True)
+        undo(checkpoint_path)
         return {"status": "BLOCKED", "branch": branch, "issues": check["issues"],
                 "committed": False}
     _run_git(root, "add", "-A", "--", ".")
@@ -707,10 +946,102 @@ def finish(target: str, base_ref: str, note: str, agent: str = "unspecified",
     final = verify(target, base_ref, ci=True)
     if _run_git(root, "status", "--porcelain"):
         final["issues"].append("working tree changed during commit; review and finish again")
-    return {"status": "BLOCKED" if final["issues"] else "COMMITTED", "branch": branch,
-            "head": _run_git(root, "rev-parse", "HEAD"), "checkpoint": saved["path"],
-            "tests": tests, "issues": final["issues"], "committed": True,
-            "next": "Review and push the branch"}
+    result = {"status": "BLOCKED" if final["issues"] else "COMMITTED", "branch": branch,
+              "head": _run_git(root, "rev-parse", "HEAD"), "checkpoint": saved["path"],
+              "tests": tests, "tests_source": "executed_by_guardian" if evidence else "declared",
+              "issues": final["issues"], "committed": True,
+              "next": "Review and push the branch"}
+    if evidence:
+        result["tests_evidence"] = evidence
+    if push and not final["issues"]:
+        result.update(_push(root, branch))
+        result["next"] = ("Open or update the pull request" if result["pushed"]
+                          else "Fix the push error, then run: git push -u origin " + branch)
+    return result
+
+
+def _checkpoint_commit(root: Path, rel: str, everywhere: bool = False) -> str:
+    args = ["log", "--diff-filter=A", "--format=%H", "-1"]
+    return _run_git(root, *args, *(["--all"] if everywhere else []), "--", rel, allow_failure=True)
+
+
+def history(target: str, limit: int = 50) -> dict:
+    """List recorded checkpoints, newest first, with the commit that saved each."""
+    root = _root(target)
+    _load_policy(root)
+    directory = _safe_path(root, CHECKPOINT_DIR)
+    names = sorted((p.name for p in directory.glob("*.json")), reverse=True) if directory.is_dir() else []
+    # One walk of the history gives each checkpoint's commit and a reliable order:
+    # IDs created within the same second differ only by a random suffix.
+    log = _run_git(root, "log", "--diff-filter=A", "--name-only", "--format=commit %H",
+                   "--", CHECKPOINT_DIR, allow_failure=True)
+    commits: dict[str, str] = {}
+    current = ""
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            current = line[7:].strip()
+        elif line.strip() and current:
+            commits.setdefault(line.strip().rsplit("/", 1)[-1], current)
+    rank = {name: position for position, name in enumerate(commits)}
+    names.sort(key=lambda name: (name in rank, rank.get(name, 0)))  # Uncommitted first, then newest commit.
+    entries = []
+    for name in names[:max(1, min(limit, 500))]:
+        rel = f"{CHECKPOINT_DIR}/{name}"
+        try:
+            data = json.loads(_safe_path(root, rel).read_text(encoding="utf-8"))
+        except (OSError, ValueError, GuardianError):
+            continue
+        if not isinstance(data, dict) or data.get("kind") != "hybrid.guardian.checkpoint.v1":
+            continue
+        commit = commits.get(name, "")
+        entries.append({
+            "id": name[:-5], "created_at": data.get("created_at"),
+            "note": str(data.get("note", ""))[:300], "agent": str(data.get("agent", ""))[:120],
+            "tests": data.get("tests"), "tests_source": data.get("tests_source", "declared"),
+            "changed_files": len(data.get("changed_paths", [])),
+            "commit": commit or None, "restorable": bool(commit),
+        })
+    return {"status": "OK", "total": len(names), "shown": len(entries), "checkpoints": entries,
+            "note": "Checkpoints are metadata; the commit holds the files. Uncommitted checkpoints cannot be restored."}
+
+
+def history_text(result: dict) -> str:
+    lines = [f"{result['shown']} of {result['total']} checkpoints (newest first)"]
+    for item in result["checkpoints"]:
+        commit = item["commit"][:10] if item["commit"] else "uncommitted"
+        tests = f"{item['tests']}{'*' if item['tests_source'] == 'executed_by_guardian' else ''}"
+        lines.append(f"{item['id']}  {commit:<11} {tests:<8} {item['agent']}: {' '.join(item['note'].split())}")
+    lines.append("* tests executed by Guardian; otherwise declared by the author")
+    return "\n".join(lines) + "\n"
+
+
+def restore(target: str, checkpoint: str, apply: bool = False) -> dict:
+    """Open a new branch at the commit that saved a checkpoint.
+
+    Nothing is reset, deleted or rewritten: the current branch stays as it is,
+    and going back is one ``git switch``.
+    """
+    root = _root(target)
+    _load_policy(root)
+    if not CHECKPOINT_ID.fullmatch(checkpoint):
+        raise GuardianError("Invalid checkpoint ID; list them with: history")
+    rel = f"{CHECKPOINT_DIR}/{checkpoint}.json"
+    commit = _checkpoint_commit(root, rel, everywhere=True)
+    if not re.fullmatch(r"[0-9a-f]{40,64}", commit):
+        raise GuardianError("No commit contains this checkpoint; it was never committed or does not exist")
+    new_branch = f"restore/{checkpoint}"
+    if _run_git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{new_branch}", allow_failure=True):
+        raise GuardianError(f"Branch {new_branch} already exists; switch to it with: git switch {new_branch}")
+    previous = _run_git(root, "branch", "--show-current") or _run_git(root, "rev-parse", "HEAD")
+    result = {"checkpoint": checkpoint, "commit": commit, "new_branch": new_branch,
+              "current_branch": previous,
+              "effect": "Creates a new branch at that commit; no branch or commit is changed or removed"}
+    if not apply:
+        return {"status": "PREVIEW", **result, "next": "Repeat with --apply to create and switch to the branch"}
+    if _run_git(root, "status", "--porcelain"):
+        raise GuardianError("Commit or stash your current changes before restoring a checkpoint")
+    _run_git(root, "switch", "-c", new_branch, commit)
+    return {"status": "RESTORED", **result, "next": f"To return: git switch {previous}"}
 
 
 def _gh_api(path: str, *args: str) -> dict:
@@ -795,8 +1126,14 @@ def status(target: str) -> dict:
     directory = _safe_path(root, CHECKPOINT_DIR)
     checkpoints = sorted(p.name for p in directory.glob("*.json")) if directory.exists() else []
     onboarding = _onboarding_paths(root)
+    secret_like = [p for p in _tracked_files(root) if _looks_secret(p)]
+    warnings = []
+    if secret_like:
+        warnings.append("Files with secret-like names are tracked by Git; their values may be in the history. "
+                        "Untrack them, add an ignore rule and rotate the credentials.")
     return {
         "status": "INSTALLED", "version": policy["guardian_version"], "mode": policy["mode"],
+        "tracked_secret_like_files": secret_like[:10], "warnings": warnings,
         "branch": _run_git(root, "branch", "--show-current"),
         "head": _run_git(root, "rev-parse", "HEAD"),
         "checkpoints": len(checkpoints), "latest_checkpoint": checkpoints[-1] if checkpoints else None,
@@ -843,7 +1180,22 @@ def main(argv: list[str] | None = None) -> int:
     finish_cmd.add_argument("--agent", default="unspecified")
     finish_cmd.add_argument("--tests", choices=("PASSED", "FAILED", "NOT_RUN"), default="NOT_RUN")
     finish_cmd.add_argument("--include-untracked", action="store_true")
+    finish_cmd.add_argument("--update-docs", action="store_true",
+                            help="Append the note to HANDOFF.md and CURRENT_STATE.md")
+    finish_cmd.add_argument("--run-tests", action="store_true",
+                            help="Run the project's recognized test command and record the real result")
+    finish_cmd.add_argument("--test-command", help="Explicit test command (no shell), e.g. \"npm run test:unit\"")
+    finish_cmd.add_argument("--push", action="store_true",
+                            help="Push the feature branch to origin after the commit")
     finish_cmd.add_argument("--apply", action="store_true")
+    history_cmd = sub.add_parser("history", help="List checkpoints and the commit that saved each")
+    history_cmd.add_argument("--target", required=True)
+    history_cmd.add_argument("--limit", type=int, default=50)
+    history_cmd.add_argument("--format", choices=("json", "text"), default="json")
+    restore_cmd = sub.add_parser("restore", help="Open a new branch at a checkpoint (discards nothing)")
+    restore_cmd.add_argument("--target", required=True)
+    restore_cmd.add_argument("--checkpoint", required=True, help="Checkpoint ID from history")
+    restore_cmd.add_argument("--apply", action="store_true")
     merge_cmd = sub.add_parser("merge", help="Merge a PR only if all its checks are green (uses gh)")
     merge_cmd.add_argument("--target", required=True)
     merge_cmd.add_argument("--pr", required=True, type=int)
@@ -866,13 +1218,22 @@ def main(argv: list[str] | None = None) -> int:
             result = upgrade(args.target, args.replace_customized, args.apply)
         elif args.action == "finish":
             result = finish(args.target, args.base_ref, args.note, args.agent, args.tests,
-                            args.message, args.include_untracked, args.apply)
+                            args.message, args.include_untracked, args.apply,
+                            update_docs=args.update_docs, run_tests=args.run_tests,
+                            test_command=args.test_command, push=args.push)
+        elif args.action == "history":
+            result = history(args.target, args.limit)
+            if args.format == "text":
+                print(history_text(result), end="")
+                return 0
+        elif args.action == "restore":
+            result = restore(args.target, args.checkpoint, args.apply)
         elif args.action == "merge":
             result = merge(args.target, args.pr, args.repo, args.method, args.apply)
         else:
             result = status(args.target)
         print(_json(result), end="")
-        return 1 if result.get("status") == "BLOCKED" else 0
+        return 1 if result.get("status") == "BLOCKED" or result.get("pushed") is False else 0
     except (GuardianError, OSError, json.JSONDecodeError, subprocess.TimeoutExpired) as exc:
         print(_json({"status": "ERROR", "reason": str(exc)}), end="", file=sys.stderr)
         return 2

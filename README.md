@@ -4,11 +4,11 @@
 
 O **Hybrid Engine** é um framework público e independente de fornecedor para orientar agentes de IA no diagnóstico, na revisão e na evolução de software. Combina um **protocolo portátil** (Codex, Claude Code, ChatGPT com ferramentas, IDEs e outros) com uma **CLI Python opcional** de análise estática e integração controlada com GitHub.
 
-**Versão atual: `0.13.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
+**Versão atual: `0.14.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
 
 > **Importante:** o Hybrid **não é um modelo de IA**, não é plugin nativo, não substitui o raciocínio do agente e não concede automaticamente acesso a código ou sistemas. Um agente precisa de **ferramentas e permissões reais**. Auditorias amplas são **somente leitura por padrão**; correções, PRs, merges e deploys exigem autorização apropriada.
 
-[Comece aqui](#-comece-em-3-passos) · [Recursos](#-o-que-já-funciona) · [Terminal](#-uso-pelo-terminal) · [Evidências](#-validação-e-evidências) · [Prompts prontos](docs/EXEMPLOS_DE_COMANDOS.md) · [Protocolo dos agentes](AGENTS.md) · [English](docs/README_EN.md)
+[Comece aqui](#-comece-em-3-passos) · [Recursos](#-o-que-já-funciona) · [O que é detectado](docs/DETECCAO.md) · [Terminal](#-uso-pelo-terminal) · [Evidências](#-validação-e-evidências) · [Prompts prontos](docs/EXEMPLOS_DE_COMANDOS.md) · [Protocolo dos agentes](AGENTS.md) · [English](docs/README_EN.md)
 
 ---
 
@@ -79,7 +79,7 @@ Peça **SHA real, arquivos e linhas relevantes, cobertura, comandos e saídas**,
 
 - **`guided` (Orientado):** orientações para agentes, contexto do projeto e verificador consultivo, sem bloquear PRs por falta de checkpoint.
 - **`protected` (Protegido):** exige onboarding registrado, checkpoint compatível com o diff e atualização de handoff/estado para alterações da aplicação.
-- **`strict` (Rigoroso):** acrescenta `CODEOWNERS` com proprietário obrigatório e impede checkpoints marcados com testes `FAILED` (não prova que testes realmente rodaram).
+- **`strict` (Rigoroso):** acrescenta `CODEOWNERS` com proprietário obrigatório e impede checkpoints marcados com testes `FAILED`. O resultado só é comprovado quando o próprio Guardian roda os testes (`finish --run-tests`); sem isso, é uma declaração do autor.
 
 ```bash
 # Requer um checkout Git local do projeto-alvo.
@@ -93,11 +93,20 @@ python3 -m hybrid_engine guardian init --target /meu/projeto --mode protected --
 python3 .hybrid-guardian/guardian.py onboard --target . --agent "Codex" --acknowledge --apply
 python3 .hybrid-guardian/guardian.py checkpoint --target . --base-ref origin/main --note "Mudança revisada" --tests NOT_RUN --apply
 python3 .hybrid-guardian/guardian.py verify --target . --base-ref origin/main
+
+# Tudo em um passo: anexa a nota ao handoff/estado, roda os testes do projeto,
+# grava o checkpoint, faz o commit e envia a branch. Sem --apply, só prévia.
+python3 .hybrid-guardian/guardian.py finish --target . --base-ref origin/main \
+  --note "Mudança revisada" --update-docs --run-tests --push --apply
+
+# Ver os checkpoints e voltar a um deles em uma branch nova (nada é descartado).
+python3 .hybrid-guardian/guardian.py history --target . --format text
+python3 .hybrid-guardian/guardian.py restore --target . --checkpoint ID --apply
 ```
 
-A instalação adiciona arquivos `AGENTS.md`/`CLAUDE.md` ou seções marcadas, política, documentos de arquitetura, decisões, estado, handoff, script autônomo e workflow de CI. **Não sobrescreve** arquivos preexistentes sem consentimento: conflitos bloqueiam a instalação.
+A instalação adiciona arquivos `AGENTS.md`/`CLAUDE.md` ou seções marcadas, política, documentos de arquitetura, decisões, estado, handoff, script autônomo e workflow de CI. Os documentos de arquitetura e estado já nascem com o que foi detectado pelos nomes de arquivos (marcado `NOT_VERIFIED`, para o responsável confirmar). **Não sobrescreve** arquivos preexistentes sem consentimento: conflitos bloqueiam a instalação.
 
-**A proteção obrigatória da `main` depende do administrador configurar no GitHub Rulesets/Branch protection** o status check `guardian-gate`, aprovação de PR e proteção de `CODEOWNERS` quando aplicável. Um programador pode ignorar instruções locais; quem tiver permissão de bypass pode alterar a governança. Em `protected` sem proprietário de confiança, um autor de PR também poderia modificar o checker; use `strict --owner @usuario` e revisão protegida para maior rigor. Checkpoints são **metadados e hashes**, não commits, push automático nem backups do banco: faça commit e push conscientemente, sem incluir segredos.
+**A proteção obrigatória da `main` depende do administrador configurar no GitHub Rulesets/Branch protection** o status check `guardian-gate`, aprovação de PR e proteção de `CODEOWNERS` quando aplicável. Um programador pode ignorar instruções locais; quem tiver permissão de bypass pode alterar a governança. Em `protected` sem proprietário de confiança, um autor de PR também poderia modificar o checker; use `strict --owner @usuario` e revisão protegida para maior rigor. Checkpoints são **metadados e hashes**, não backups do banco. O `finish` faz o commit; o envio ao GitHub só acontece com `--push`, e nunca na branch principal. O `restore` depende de o checkpoint ter sido salvo em um commit.
 
 [Guia completo, instalação, limites e desinstalação](docs/HYBRID_GUARDIAN.md).
 
@@ -105,8 +114,10 @@ A instalação adiciona arquivos `AGENTS.md`/`CLAUDE.md` ou seções marcadas, p
 
 | Recurso | O que entrega |
 | --- | --- |
-| **Guardian + Checkpoint (v0.13.0)** | Instalador opt-in para protocolo de agentes, checkpoint com hashes, histórico de handoff e verificação de PR com proteção de branch configurada separadamente. |
-| **`project-audit`** | Relatório JSON somente leitura combinando Assessment e Advisor; não executa scripts do projeto-alvo. |
+| **Guardian + Checkpoint (v0.14.0)** | Instalador opt-in para protocolo de agentes, checkpoint com hashes, `finish` em um passo com testes reais e push opcional, `history` e `restore`, e verificação de PR com proteção de branch configurada separadamente. |
+| **`project-audit`** | Relatório somente leitura combinando Assessment e Advisor, em JSON ou em **resumo legível em português** (`--format markdown`); não executa scripts do projeto-alvo. |
+| **Detecção ampliada (v0.14.0)** | Chaves de Stripe, OpenAI, Anthropic, Slack, Resend, SendGrid, Google e `service_role` do Supabase; `.env` salvo no Git; tabelas do Supabase sem RLS; SQL montado com texto e outros padrões de código arriscado. [Lista completa](docs/DETECCAO.md). |
+| **Exceções com justificativa (v0.14.0)** | `.hybrid-ignore.json` move falsos positivos revisados para uma lista separada, que continua visível e contada. |
 | **Auditoria automática de projetos grandes (v0.11.1)** | Segunda análise em lotes **exatos de até 250 arquivos**, até **16 lotes / 4.000 arquivos elegíveis atribuídos**, quando a primeira leitura alcança o teto. |
 | **Resumo de cobertura (v0.11.2)** | `coverage_summary` informa arquivos enumerados, elegíveis, atribuídos, pendentes, descartados e contagens efetivamente examinadas pelos scanners. |
 | **Cobertura estrita para CI (v0.11.2)** | `--strict-coverage` retorna **1** se a cobertura estática efetiva ficar `INCOMPLETE`, ainda gravando o relatório; **0 não certifica segurança**. |
@@ -122,7 +133,7 @@ A CLI local usa **biblioteca padrão Python em tempo de execução**; não conso
 
 ## 🔍 Como interpretar a auditoria
 
-A versão 0.11.2 mantém a primeira leitura em `assessment` e as recomendações iniciais em `advisor`. Quando o limite de arquivos exige lotes, inclui `workspace`; o resumo `coverage_summary` indica o estado **efetivo** da cobertura.
+Desde a versão 0.11.2, a auditoria mantém a primeira leitura em `assessment` e as recomendações iniciais em `advisor`. Quando o limite de arquivos exige lotes, inclui `workspace`; o resumo `coverage_summary` indica o estado **efetivo** da cobertura.
 
 - **`enumerated_regular_files`**: arquivos regulares encontrados, inclusive os não elegíveis.
 - **`eligible_files`**: arquivos elegíveis segundo os tipos, tamanhos e limites suportados.
@@ -148,10 +159,18 @@ python3 -m unittest discover -s tests -v
 
 Também é possível instalar localmente com `python3 -m pip install .` para usar o comando `hybrid`.
 
-**Auditoria padrão (leitura estática, saída fora do alvo):**
+Sem clonar, também funciona `python3 -m pip install git+https://github.com/americashowspy-create/hybrid-engine.git`.
+
+**Resumo legível em português (comece por aqui):**
 
 ~~~bash
-python3 -m hybrid_engine project-audit --target /caminho/do/projeto --output /tmp/hybrid-audit.json
+python3 -m hybrid_engine project-audit --target /caminho/do/projeto --format markdown
+~~~
+
+**Auditoria padrão (leitura estática, saída fora do alvo), com o resumo ao lado:**
+
+~~~bash
+python3 -m hybrid_engine project-audit --target /caminho/do/projeto --output /tmp/hybrid-audit.json --summary /tmp/hybrid-audit.md
 ~~~
 
 **CI: cobertura incompleta deve resultar em código 1:**
@@ -202,6 +221,8 @@ Essas expressões são **convenções portáteis**, não comandos nativos de tod
 
 ## 🧪 Validação e evidências
 
+**v0.14.0 — detecção, relatório legível e Guardian:** 348 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão, incluindo 31 testes novos. Um projeto de exemplo com falhas propositais passou de 4 achados leves para 14, entre eles `.env` salvo no Git, chave do Stripe no código, tabelas sem RLS e SQL montado com texto. A atualização de um projeto com Guardian 0.13.0 foi exercitada de ponta a ponta. O resultado do CI hospedado deve ser conferido na PR da versão, não presumido.
+
 **v0.12.0 — Guardian + Checkpoint:** 305 testes Python 3.11 aprovados na [PR #22](https://github.com/americashowspy-create/hybrid-engine/pull/22), incluindo 18 testes específicos do novo recurso; smoke da CLI aprovado no [GitHub Actions](https://github.com/americashowspy-create/hybrid-engine/actions/runs/47970328631). Esse resultado valida o código da PR, não as proteções administrativas de cada repositório-alvo.
 
 
@@ -223,6 +244,6 @@ Não envie tokens ou dados privados para prompts públicos. O framework não rea
 
 ---
 
-Documentação: [Comece aqui](docs/COMECE_AQUI.md) · [Prompts](docs/EXEMPLOS_DE_COMANDOS.md) · [Protocolo](AGENTS.md) · [Compatibilidade](docs/AGENT_COMPATIBILITY.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Segurança](docs/SECURITY.md) · [English](docs/README_EN.md).
+Documentação: [Comece aqui](docs/COMECE_AQUI.md) · [Detecção e exceções](docs/DETECCAO.md) · [Prompts](docs/EXEMPLOS_DE_COMANDOS.md) · [Protocolo](AGENTS.md) · [Compatibilidade](docs/AGENT_COMPATIBILITY.md) · [Arquitetura](docs/ARCHITECTURE.md) · [Segurança](docs/SECURITY.md) · [English](docs/README_EN.md).
 
 **Projeto independente e aberto, sob licença [MIT](LICENSE).** O Hybrid aplica métodos próprios de análise e organização do trabalho; não é integração oficial de fornecedores de IA.
