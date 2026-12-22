@@ -19,6 +19,9 @@ a person or agent explicitly asks ``finish`` for ``--run-tests``.
 from __future__ import annotations
 
 import argparse
+import base64
+import fnmatch
+import binascii
 import datetime as dt
 import hashlib
 import json
@@ -32,7 +35,7 @@ import sys
 import tempfile
 import time
 
-VERSION = "0.14.0"
+VERSION = "0.15.0"
 GUARD_DIR = ".hybrid-guardian"
 CHECKPOINT_DIR = f"{GUARD_DIR}/checkpoints"
 ONBOARD_DIR = f"{GUARD_DIR}/onboarding"
@@ -65,6 +68,24 @@ SECRET_NAME = re.compile(
     r"(?:\.env(?:\..+)?|.+\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519))",
     re.IGNORECASE)
 SECRET_TEMPLATE = re.compile(r"\.env\.(?:example|sample|template)", re.IGNORECASE)
+
+
+# High-confidence credential shapes only: the gate blocks a pull request, so a
+# pattern that often matches harmless text does not belong here.
+GATE_PATTERNS = (
+    ("PRIVATE_KEY", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY")),
+    ("STRIPE_SECRET_KEY", re.compile(r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}")),
+    ("GITHUB_TOKEN", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{30,}|github_pat_[A-Za-z0-9_]{40,})")),
+    ("AWS_ACCESS_KEY", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("SLACK_TOKEN", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{20,}")),
+    ("SUPABASE_SECRET", re.compile(r"\bsb_secret_[A-Za-z0-9_-]{10,}")),
+    ("ANTHROPIC_API_KEY", re.compile(r"\bsk-ant-[A-Za-z0-9_-]{24,}")),
+    ("OPENAI_API_KEY", re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{32,}")),
+)
+GATE_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.(eyJ[A-Za-z0-9_-]{16,})\.[A-Za-z0-9_-]{16,}")
+IGNORE_FILE = ".hybrid-ignore.json"
+MAX_DIFF_BYTES = 8 * 1024 * 1024
+MAX_GATE_ISSUES = 20
 
 
 class GuardianError(ValueError):
@@ -163,7 +184,7 @@ def _context_templates() -> dict[str, str]:
         f"{d}/CURRENT_STATE.md": "# Current validated state\n\nDocument working features, known defects, branches/PRs, tests, deployed versions and unresolved risks.\n\n**Status:** NOT_VERIFIED — do not assume this document proves production state.\n",
         f"{d}/HANDOFF.md": "# Handoff for the next developer or AI agent\n\n## Last work\nNot yet recorded.\n\n## What must not regress\nSee DECISIONS.md.\n\n## Open work / blockers\nNot yet verified.\n\n## Next safe steps\nInspect Git state and create a branch before changes.\n",
         f"{GUARD_DIR}/README.md": f"""# Hybrid Guardian installed in this repository\n\nRead `{POLICY_PATH}`, all documents in `context/`, and the root `AGENTS.md`.\n\nCommands (no third-party Python modules needed):\n\n- Status: `python3 {GUARD_SCRIPT} status --target .`\n- Onboard agent: `python3 {GUARD_SCRIPT} onboard --target . --agent "Codex" --acknowledge --apply`
-- Save checkpoint: `python3 {GUARD_SCRIPT} checkpoint --target . --base-ref origin/main --note 'what changed' --apply`\n- Verify PR: `python3 {GUARD_SCRIPT} verify --target . --base-ref origin/main`\n- Checkpoint, verify and commit together: `python3 {GUARD_SCRIPT} finish --target . --base-ref origin/main --note 'what changed' --apply`\n- Same, also appending the note to HANDOFF/CURRENT_STATE, running the tests and pushing the branch: add `--update-docs --run-tests --push`\n- List checkpoints: `python3 {GUARD_SCRIPT} history --target . --format text`\n- Go back to a checkpoint on a new branch (nothing is discarded): `python3 {GUARD_SCRIPT} restore --target . --checkpoint ID --apply`\n- Merge only when checks are green (needs `gh` and authorization): `python3 {GUARD_SCRIPT} merge --target . --pr NUMBER --apply`\n\nA checkpoint writes a **JSON metadata file**, not a Git commit or a backup.\nCommit and push your work and checkpoint to preserve it remotely.\nAutomatic merge protection requires GitHub repository rulesets configured by an admin.\nSee `GITHUB_SETUP.md`.\n""",
+- Save checkpoint: `python3 {GUARD_SCRIPT} checkpoint --target . --base-ref origin/main --note 'what changed' --apply`\n- Verify PR: `python3 {GUARD_SCRIPT} verify --target . --base-ref origin/main`\n- Checkpoint, verify and commit together: `python3 {GUARD_SCRIPT} finish --target . --base-ref origin/main --note 'what changed' --apply`\n- Same, also appending the note to HANDOFF/CURRENT_STATE, running the tests and pushing the branch: add `--update-docs --run-tests --push`\n- List checkpoints: `python3 {GUARD_SCRIPT} history --target . --format text`\n- The gate also blocks a change that adds a credential-shaped value or a secret-like file (`.env`, `*.pem`); a reviewed false positive is recorded, with its reason, in `.hybrid-ignore.json`.\n- Go back to a checkpoint on a new branch (nothing is discarded): `python3 {GUARD_SCRIPT} restore --target . --checkpoint ID --apply`\n- Merge only when checks are green (needs `gh` and authorization): `python3 {GUARD_SCRIPT} merge --target . --pr NUMBER --apply`\n\nA checkpoint writes a **JSON metadata file**, not a Git commit or a backup.\nCommit and push your work and checkpoint to preserve it remotely.\nAutomatic merge protection requires GitHub repository rulesets configured by an admin.\nSee `GITHUB_SETUP.md`.\n""",
         f"{GUARD_DIR}/GITHUB_SETUP.md": """# Activate main-branch enforcement (repository administrator)\n\n1. Install this change in a PR and merge it after review.\n2. GitHub → Settings → Rules → Rulesets (or Branch protection) → create a rule targeting `main`.\n3. Require a pull request to merge; require approvals (and CODEOWNERS review for stricter governance).\n4. Require status check **`guardian-gate`** from workflow **Hybrid Guardian**.\n5. Block force pushes and deletions; ensure restrictions cover admins if supported.\n6. Review allowed bypass actors, merge queues, required checks, and repository plan limitations.\n7. Test with a safe PR that lacks a checkpoint: required check must fail and block merge.\n8. Enable versioned backups independently for databases, storage, and production configuration.\n\n**Crucial:** a generated workflow is not enforceable until a GitHub ruleset\nrequires its status check. Those with administrative/bypass privileges may\nstill alter protections. Rules are not installed remotely by the CLI.\n\n**Trust note:** PR code can modify its in-repository checker or workflow.\nConfigure CODEOWNERS protection for these paths and require trusted approval.\nFor stronger guarantees, move the check to a pinned external trusted action\nwhose execution and required check cannot be changed by the PR author.\n""",
     }
 
@@ -247,6 +268,20 @@ def _detected_context(root: Path) -> tuple[str, str]:
     def listed(values: list[str]) -> str:
         return ", ".join(f"`{v}`" for v in values) if values else "none detected"
 
+    module_lines: list[str] = []
+    try:  # Available when run from a Hybrid Engine checkout; the copied script works without it.
+        from hybrid_engine.archmap import build_map
+        from hybrid_engine.quality import Corpus
+        mapped = build_map(Corpus(root, files))
+        module_lines = ["", "Largest modules (files / lines / files that access data):", ""]
+        module_lines += [f"- `{m['name']}`: {m['files']} / {m['lines']} / {m['data_access_files']}"
+                         for m in mapped["modules"][:12]]
+        if mapped["dependencies"]:
+            module_lines += ["", "Main dependencies between modules (imports):", ""]
+            module_lines += [f"- `{d['from']}` → `{d['to']}`: {d['imports']}" for d in mapped["dependencies"][:10]]
+        module_lines += ["", "Refresh with `hybrid map --target .` from a Hybrid Engine checkout."]
+    except Exception:  # noqa: BLE001 - the map is an optional convenience, never a reason to fail an install.
+        module_lines = []
     architecture = "\n".join([
         "", "## Detected at install (NOT_VERIFIED)", "",
         "Read from tracked file names and `package.json` script names only. Confirm, correct and expand.", "",
@@ -255,12 +290,12 @@ def _detected_context(root: Path) -> tuple[str, str]:
         f"- Package scripts: {listed(scripts)}",
         f"- SQL migration files: {migrations}",
         f"- Test files: {tests}",
-        f"- CI workflows: {listed(workflows)}", "",
+        f"- CI workflows: {listed(workflows)}", *module_lines, "",
     ])
     state = "\n".join([
         "", "## Detected at install (NOT_VERIFIED)", "",
         f"- Branch: `{_run_git(root, 'branch', '--show-current', allow_failure=True) or 'detached'}`",
-        f"- Commit: `{_run_git(root, 'rev-parse', 'HEAD', allow_failure=True) or 'no commit yet'}`",
+        f"- Commit: `{_run_git(root, 'rev-parse', '--verify', '--quiet', 'HEAD', allow_failure=True) or 'no commit yet'}`",
         f"- Tracked files: {len(files)}", "",
     ])
     return architecture, state
@@ -702,6 +737,8 @@ def verify(target: str, base_ref: str, ci: bool = False) -> dict:
                     f"{GUARD_DIR}/context/CURRENT_STATE.md"):
             if rel not in paths:
                 issues.append(f"handoff/state document not updated in this change: {rel}")
+    if paths and policy.get("secret_gate", True) is not False:
+        issues.extend(_introduced_secrets(root, base_ref, ci))
     if policy["mode"] == "strict" and valid:
         for rel in valid:
             c = json.loads(_safe_path(root, rel).read_text(encoding="utf-8"))
@@ -717,6 +754,115 @@ def verify(target: str, base_ref: str, ci: bool = False) -> dict:
         "protection": "LOCAL_CHECK_ONLY; enforce main via GitHub ruleset requiring guardian-gate",
         "runtime_tests": "NOT_RUN",
     }
+
+
+def _gate_exceptions(root: Path) -> list[tuple[str, str]]:
+    """Justified exceptions the project declared; the same file the audit reads."""
+    try:
+        path = _safe_path(root, IGNORE_FILE)
+        if not path.is_file() or path.is_symlink() or path.stat().st_size > 64 * 1024:
+            return []
+        entries = json.loads(path.read_text(encoding="utf-8")).get("ignore", [])
+    except (OSError, ValueError, AttributeError, GuardianError):
+        return []
+    found = []
+    for entry in entries if isinstance(entries, list) else []:
+        if (isinstance(entry, dict) and isinstance(entry.get("rule"), str) and isinstance(entry.get("path"), str)
+                and isinstance(entry.get("reason"), str) and len(entry["reason"].strip()) >= 10
+                and entry["path"].strip("*/")):
+            found.append((entry["rule"], entry["path"]))
+    return found
+
+
+def _excepted(exceptions: list[tuple[str, str]], rule: str, path: str) -> bool:
+    for wanted, pattern in exceptions:
+        if wanted in ("*", rule) and (path.startswith(pattern[:-2]) if pattern.endswith("/**")
+                                      else fnmatch.fnmatchcase(path, pattern)):
+            return True
+    return False
+
+
+def _credential_rule(line: str) -> str | None:
+    for rule, pattern in GATE_PATTERNS:
+        if pattern.search(line):
+            return rule
+    for match in GATE_JWT.finditer(line):
+        payload = match.group(1)
+        try:
+            decoded = base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)).replace(b" ", b"")
+        except (ValueError, binascii.Error):
+            continue
+        if b'"role":"service_role"' in decoded:
+            return "SUPABASE_SERVICE_ROLE_JWT"
+    return None
+
+
+def _introduced_secrets(root: Path, base_ref: str, ci: bool) -> list[str]:
+    """Credentials or secret files that this change adds. Values are never reported.
+
+    Only added lines are examined, so text that was already in the repository
+    does not block later work. Nothing is executed and no file outside the diff
+    is read, except untracked files in a local (non-CI) check.
+    """
+    base = _run_git(root, "merge-base", base_ref, "HEAD")
+    exceptions = _gate_exceptions(root)
+    issues: list[str] = []
+    added = subprocess.run(["git", "-C", str(root), "diff", "--name-only", "--no-renames", "-z",
+                            "--diff-filter=A", base], capture_output=True, timeout=30, check=False)
+    new_files = {p.decode("utf-8", "surrogateescape") for p in added.stdout.split(b"\x00") if p}
+    untracked: list[str] = []
+    if not ci:
+        listing = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"],
+                                 capture_output=True, timeout=30, check=False)
+        untracked = [p.decode("utf-8", "surrogateescape") for p in listing.stdout.split(b"\x00") if p]
+        new_files.update(untracked)
+    for rel in sorted(new_files):
+        if _looks_secret(rel) and not _excepted(exceptions, "SECRET_FILE", rel):
+            issues.append(f"secret-like file added by this change: {rel} (SECRET_FILE); "
+                          "keep it out of Git and add an ignore rule")
+    diff = subprocess.run(["git", "-C", str(root), "diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames",
+                           "--diff-filter=AM", base, "--", ".", f":(exclude){GUARD_DIR}"],
+                          capture_output=True, timeout=60, check=False)
+    if diff.returncode:
+        raise GuardianError("Unable to read the change for the credential gate")
+    if len(diff.stdout) > MAX_DIFF_BYTES:
+        return issues + ["change too large for the credential gate (over 8 MB of diff); split it"]
+    current, number = "", 0
+    seen: set[tuple[str, str]] = set()
+
+    def check(rel: str, line_number: int, text: str) -> None:
+        if len(issues) >= MAX_GATE_ISSUES or len(text) > 4000:
+            return
+        rule = _credential_rule(text)
+        if rule and (rel, rule) not in seen and not _excepted(exceptions, rule, rel):
+            seen.add((rel, rule))
+            issues.append(f"possible credential introduced: {rel}:{line_number} ({rule}); remove it and rotate the "
+                          f"value if it is real, or record a justified exception in {IGNORE_FILE}")
+
+    for raw in diff.stdout.decode("utf-8", "replace").split("\n"):
+        if raw.startswith("+++ "):
+            current = raw[6:] if raw.startswith("+++ b/") else ""
+        elif raw.startswith("@@"):
+            match = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", raw)
+            number = int(match.group(1)) if match else 0
+        elif raw.startswith("+") and current:
+            check(current, number, raw[1:])
+            number += 1
+    for rel in untracked:
+        if rel.startswith(GUARD_DIR + "/"):
+            continue
+        try:
+            path = _safe_path(root, rel)
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 512 * 1024:
+                continue
+            content = path.read_bytes()
+        except (OSError, GuardianError):
+            continue
+        if b"\x00" in content:
+            continue
+        for line_number, text in enumerate(content.decode("utf-8", "replace").split("\n"), 1):
+            check(rel, line_number, text)
+    return issues
 
 
 def _all_changed_paths(root: Path, base_ref: str, ci: bool) -> list[str]:
@@ -802,6 +948,11 @@ def _preflight(root: Path, policy: dict, base_ref: str, update_docs: bool) -> tu
     if substantive and missing and not update_docs:
         issues.extend(f"handoff/state document not updated in this change: {rel}" for rel in missing)
         fixes.append("Edit those documents, or repeat finish with --update-docs to append the note to them")
+    if policy.get("secret_gate", True) is not False:
+        introduced = _introduced_secrets(root, base_ref, ci=False)
+        if introduced:
+            issues.extend(introduced)
+            fixes.append("Remove the credential or secret file from the change before finishing")
     return issues, fixes
 
 
@@ -1135,7 +1286,7 @@ def status(target: str) -> dict:
         "status": "INSTALLED", "version": policy["guardian_version"], "mode": policy["mode"],
         "tracked_secret_like_files": secret_like[:10], "warnings": warnings,
         "branch": _run_git(root, "branch", "--show-current"),
-        "head": _run_git(root, "rev-parse", "HEAD"),
+        "head": _run_git(root, "rev-parse", "--verify", "--quiet", "HEAD", allow_failure=True) or None,  # None before the first commit.
         "checkpoints": len(checkpoints), "latest_checkpoint": checkpoints[-1] if checkpoints else None,
         "onboarding_records": len(onboarding),
         "github_ruleset": "NOT_VERIFIED_BY_LOCAL_TOOL",

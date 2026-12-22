@@ -48,7 +48,10 @@ ROUTE_DIRS = frozenset({"pages", "app", "routes"})
 IMPLICIT_DEPENDENCIES = frozenset({
     "sharp", "pg", "pg-hstore", "mysql2", "sqlite3", "better-sqlite3", "tslib", "core-js", "regenerator-runtime",
     "react-is", "encoding", "bufferutil", "utf-8-validate", "@swc/helpers", "typescript", "@babel/runtime",
-    "react-dom", "server-only", "client-only", "dotenv", "tsx", "ts-node", "nodemon", "pino-pretty"})
+    "react-dom", "server-only", "client-only", "dotenv", "tsx", "ts-node", "nodemon", "pino-pretty",
+    # Frameworks reached through a compiler, a command or the JSX runtime rather than an import.
+    "react", "vue", "svelte", "next", "nuxt", "astro", "@sveltejs/kit", "react-native", "expo", "gatsby",
+    "@remix-run/react", "@remix-run/node", "solid-js", "preact"})
 CONVENTIONAL_ASSETS = re.compile(
     r"(?i)^(?:favicon[\w.-]*|apple-touch-icon[\w.-]*|android-chrome[\w.-]*|mstile[\w.-]*|safari-pinned-tab\.svg|"
     r"robots\.txt|sitemap[\w.-]*|manifest[\w.-]*|browserconfig\.xml|og[-_]?image[\w.-]*|logo192\.png|logo512\.png|"

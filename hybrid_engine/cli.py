@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 from pathlib import Path
 
 from . import __version__
@@ -13,6 +14,7 @@ from .project_audit import project_audit
 from .summary import TEXT as SUMMARY_TEXT, health_markdown, project_audit_markdown
 from .archmap import map_markdown
 from .health import record_history
+from .scaffold import MODES as NEW_MODES, STACKS as NEW_STACKS, new_project
 from .advisor import advise, advice_markdown, load_assessment
 from .advice_handoff import export_advice_package
 from .evidence_bridge import import_evidence, evidence_markdown
@@ -105,6 +107,14 @@ def main(argv: list[str] | None = None) -> int:
     project_parser.add_argument("--include-file-manifest", action="store_true",
                                 help="Opt in to private relative path lists (requires --output)")
 
+    new_parser = sub.add_parser("new", help="Prepare a new project: ignore rules, env example, docs, CI and Guardian")
+    new_parser.add_argument("--target", type=Path, required=True, help="Folder to create or prepare")
+    new_parser.add_argument("--name", required=True, help="Project name for the generated documents")
+    new_parser.add_argument("--stack", choices=NEW_STACKS, default="web")
+    new_parser.add_argument("--guardian", choices=NEW_MODES, default="protected", dest="guardian_mode")
+    new_parser.add_argument("--owner", help="GitHub user or team for CODEOWNERS (strict mode)")
+    new_parser.add_argument("--lang", choices=("pt", "en"), default="pt")
+    new_parser.add_argument("--apply", action="store_true", help="Create the files; without it, only preview")
     map_parser = sub.add_parser("map", help="Read-only architecture map: modules, dependencies, data access")
     map_parser.add_argument("--target", type=Path, default=Path("."))
     map_parser.add_argument("--format", choices=("markdown", "json"), default="markdown")
@@ -216,6 +226,14 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
 
+    if args.command == "new":
+        try:
+            output = new_project(args.target, args.name, stack=args.stack, mode=args.guardian_mode,
+                                 owner=args.owner, lang=args.lang, apply=args.apply)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            parser.exit(2, f"hybrid: {exc}\n")
+        print(json.dumps(output, indent=2, ensure_ascii=False))
+        return 0
     if args.command == "guardian":
         from .guardian import main as guardian_main
         return guardian_main(args.guardian_args)
