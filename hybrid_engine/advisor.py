@@ -95,7 +95,8 @@ def _validate(report: dict) -> tuple[list[dict], str]:
             normalized['evidence_scope'] = sorted({_path(value) for value in scope})
         metrics = item.get('metrics', {})
         if not isinstance(metrics, dict) or any(
-                key not in {'definitions', 'branch_points', 'local_dependencies', 'component_files'}
+                key not in {'definitions', 'branch_points', 'local_dependencies', 'component_files',
+                            'files', 'kilobytes', 'occurrences', 'similarity_percent'}
                 or type(value) is not int or not 0 <= value <= 1000000
                 for key, value in metrics.items()):
             raise ValueError('Invalid structural metrics')
@@ -148,7 +149,7 @@ def advise(report: dict) -> dict:
                       'If genuine, obtain separate authorization for revocation and rotation; '
                       'a source edit alone cannot revoke a credential.')
             acceptance = 'Record private review and any authorized containment evidence; never publish the value.'
-        architecture = item['category'] == 'architecture'
+        architecture = item['category'] in {'architecture', 'quality'}
         flow = 'review' if architecture else 'audit-fix'
         blockers = []
         if coverage == 'INCOMPLETE':

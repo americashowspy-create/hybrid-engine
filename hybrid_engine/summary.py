@@ -111,6 +111,46 @@ RULES_PT = {
                            "Avalie extrair uma interface pequena para quebrar o ciclo."),
     "HIGH_LOCAL_FAN_OUT": ("Módulo com muitas dependências", "O módulo depende de dez ou mais módulos locais.",
                            "Verifique se é um ponto de composição intencional."),
+    "ORPHAN_SOURCE_FILES": (
+        "Arquivos de código sem uso aparente",
+        "Nenhum outro arquivo lido importa ou cita estes arquivos. Código morto confunde quem mantém e esconde erros.",
+        "Procure usos dinâmicos (rotas, configuração, scripts). Se não houver, remova em uma mudança pequena e separada."),
+    "UNUSED_DEPENDENCY": (
+        "Biblioteca instalada e não usada",
+        "A biblioteca está declarada, mas nenhum arquivo lido a importa. Ela aumenta a instalação e a superfície de atualização.",
+        "Confirme que nenhum plugin ou script a carrega pelo nome e remova pelo gerenciador de pacotes."),
+    "UNREFERENCED_ASSETS": (
+        "Imagens e arquivos estáticos sem referência",
+        "Arquivos publicados que nenhum arquivo lido cita. Ocupam espaço e transferência.",
+        "Confira nomes montados em tempo de execução e conteúdo vindo do banco. Remova só o que for confirmado sem uso."),
+    "NEAR_DUPLICATE_SOURCE": (
+        "Arquivos quase iguais",
+        "Os arquivos compartilham a maior parte das linhas. Uma correção futura pode chegar a só uma das cópias.",
+        "Compare as cópias; se a diferença não for intencional, extraia a parte comum uma vez."),
+    "HEAVY_STATIC_ASSETS": (
+        "Arquivos pesados publicados no site",
+        "Imagens, vídeos ou fontes grandes deixam a página lenta, principalmente no celular.",
+        "Meça o que a página baixa. Reduza e converta imagens (WebP/AVIF), comprima mídia e carregue sob demanda."),
+    "ROUTES_NOT_LAZY": (
+        "Todas as telas carregadas de uma vez",
+        "O arquivo de rotas importa todas as telas no início; o primeiro acesso baixa o site inteiro.",
+        "Carregue sob demanda as telas menos visitadas, mantendo a inicial direta."),
+    "HEAVY_LIBRARY_IMPORT": (
+        "Biblioteca grande importada inteira",
+        "A importação traz a biblioteca toda, mesmo usando poucas funções.",
+        "Importe só o que é usado ou troque por uma alternativa mais leve."),
+    "QUERY_IN_LOOP": (
+        "Consulta ao banco dentro de um laço",
+        "Cada volta do laço pode fazer uma consulta. Com muitos itens, a tela ou a rotina fica lenta.",
+        "Confirme quantas voltas ocorrem na prática. Se crescer com os dados, busque tudo em uma consulta só."),
+    "SELECT_ALL_COLUMNS": (
+        "Consulta que traz todas as colunas",
+        "Trazer todas as colunas aumenta a transferência e pode expor campos sem querer.",
+        "Liste só as colunas usadas, principalmente em tabelas com campos grandes ou sensíveis."),
+    "FK_WITHOUT_INDEX": (
+        "Chave estrangeira sem índice",
+        "A coluna que liga duas tabelas não tem índice nas migrações. Junções e exclusões em cascata podem ficar lentas.",
+        "Confira o banco real e o plano das consultas; se a coluna for usada em junções, proponha um índice em migração revisada."),
     "CONCENTRATED_CONTROL_FLOW": ("Lógica concentrada em um arquivo", "O arquivo tem muitas ramificações de decisão.",
                                   "Avalie extrair um comportamento testável de cada vez."),
 }
@@ -128,20 +168,30 @@ TEXT = {
         "none_first": "Nenhum item crítico ou alto encontrado. Isso não é um atestado de segurança.",
         "severity": {"critical": "crítico", "high": "alto", "medium": "médio", "low": "baixo"},
         "why": "Por que importa", "do": "O que fazer", "where": "Onde", "more": "e mais {n}",
-        "occurrences": ("1 ocorrência", "{n} ocorrências"), "items": ("1 item", "{n} itens"), "tests_only": "somente em arquivos de teste",
+        "grouped": "{files} arquivo(s) em {folders} pasta(s)", "occurrences": ("1 ocorrência", "{n} ocorrências"), "items": ("1 item", "{n} itens"), "tests_only": "somente em arquivos de teste",
         "ignored": "## Ignorados com justificativa",
         "ignored_note": "Exceções declaradas pelo projeto em `.hybrid-ignore.json`. Não foram verificadas por esta ferramenta.",
         "invalid": "Entradas inválidas no arquivo de exceções (não aplicadas): {n}",
+        "health": "## Nota de saúde", "health_overall": "Geral", "health_columns": "| Área | Nota | Conceito | Itens |",
+        "health_names": {"security": "Segurança", "database": "Banco de dados", "architecture": "Arquitetura",
+                         "hygiene": "Saneamento", "performance": "Rapidez", "tests": "Testes"},
+        "health_na": "não se aplica", "health_provisional": "provisória: a análise ficou incompleta",
+        "health_note": "A nota resume os indícios desta auditoria, de 0 a 100. Serve para comparar o mesmo projeto ao "
+                       "longo do tempo; não é certificação. Em Testes, mede só a proporção de arquivos de teste. "
+                       "Um item crítico em aberto limita a nota geral a 59.",
+        "health_change": "Desde a auditoria anterior ({since}): {delta} na nota geral.",
         "limits": "## O que esta auditoria não verificou",
         "limit_items": [
             "Os itens acima são **indícios** de leitura estática, não falhas comprovadas.",
+            "Arquivo ou biblioteca \"sem uso\" significa sem referência no texto lido; confirme antes de remover.",
+            "Os itens de rapidez são oportunidades para medir. Nenhum tempo de carregamento foi medido.",
             "Nenhum teste, script, banco de dados ou serviço do projeto foi executado ou acessado.",
             "Permissões reais do banco (RLS e GRANT), backups, custos e desempenho não foram conferidos.",
             "O conteúdo de arquivos `.env` privados não foi aberto.",
             "Bibliotecas desatualizadas ou vulneráveis não são verificadas por esta ferramenta.",
         ],
         "next": "## Próximo passo",
-        "next_text": "Escolha um item de **Corrigir primeiro** e autorize a correção dele separadamente. "
+        "next_text": "Escolha um item, começando pelo topo da lista, e autorize a correção dele separadamente. "
                      "A correção deve ser feita em uma branch isolada, com teste e PR em rascunho.",
         "next_clean": "Nenhuma ação urgente. Revise os itens de manutenção quando convier.",
     },
@@ -158,20 +208,30 @@ TEXT = {
         "none_first": "No critical or high item found. This is not a security certification.",
         "severity": {"critical": "critical", "high": "high", "medium": "medium", "low": "low"},
         "why": "Why it matters", "do": "What to do", "where": "Where", "more": "and {n} more",
-        "occurrences": ("1 occurrence", "{n} occurrences"), "items": ("1 item", "{n} items"), "tests_only": "test files only",
+        "grouped": "{files} file(s) in {folders} folder(s)", "occurrences": ("1 occurrence", "{n} occurrences"), "items": ("1 item", "{n} items"), "tests_only": "test files only",
         "ignored": "## Ignored with a written reason",
         "ignored_note": "Exceptions declared by the project in `.hybrid-ignore.json`. This tool did not verify them.",
         "invalid": "Invalid entries in the exceptions file (not applied): {n}",
+        "health": "## Health score", "health_overall": "Overall", "health_columns": "| Area | Score | Grade | Items |",
+        "health_names": {"security": "Security", "database": "Database", "architecture": "Architecture",
+                         "hygiene": "Hygiene", "performance": "Performance", "tests": "Tests"},
+        "health_na": "not applicable", "health_provisional": "provisional: the analysis was incomplete",
+        "health_note": "The score restates this audit's indicators from 0 to 100. Use it to compare the same project "
+                       "over time; it is not a certification. For Tests it only measures the share of test files. "
+                       "One open critical item caps the overall score at 59.",
+        "health_change": "Since the previous audit ({since}): {delta} overall.",
         "limits": "## What this audit did not verify",
         "limit_items": [
             "The items above are static **indicators**, not proven defects.",
+            "An \"unused\" file or library means unreferenced in the text that was read; confirm before removing.",
+            "Performance items are opportunities to measure. No load time was measured.",
             "No project test, script, database or service was run or accessed.",
             "Effective database permissions (RLS and GRANT), backups, cost and performance were not checked.",
             "The contents of private `.env` files were not opened.",
             "Outdated or vulnerable dependencies are not checked by this tool.",
         ],
         "next": "## Next step",
-        "next_text": "Pick one item under **Fix first** and authorize its fix separately, on an isolated branch "
+        "next_text": "Pick one item, starting from the top of the list, and authorize its fix separately, on an isolated branch "
                      "with a test and a draft PR.",
         "next_clean": "Nothing urgent. Review the maintenance items when convenient.",
     },
@@ -222,7 +282,9 @@ def _code(value: str) -> str:
 def _location(item: dict) -> str:
     if item["path"] == ".":
         return "`./`"
-    suffix = "/" if item["rule"].startswith("ENV_FILE_") else f":{item['line']}"
+    directory = item["rule"].startswith("ENV_FILE_") or item["rule"] in (
+        "ORPHAN_SOURCE_FILES", "UNREFERENCED_ASSETS", "HEAVY_STATIC_ASSETS")
+    suffix = "/" if directory else f":{item['line']}"
     return f"`{_code(item['path'])}{suffix}`"
 
 
@@ -234,6 +296,8 @@ def _section(lines: list[str], groups: list[dict], t: dict, lang: str, *, compac
         if len(items) > MAX_LOCATIONS:
             shown += " " + t["more"].format(n=len(items) - MAX_LOCATIONS)
         note = _count(t["occurrences"], len(items))
+        if all(type(item.get("metrics", {}).get("files")) is int for item in items):
+            note = t["grouped"].format(files=sum(item["metrics"]["files"] for item in items), folders=len(items))
         if all(item.get("context") == "test_source" for item in items):
             note += ", " + t["tests_only"]
         if compact:
@@ -248,7 +312,25 @@ def _section(lines: list[str], groups: list[dict], t: dict, lang: str, *, compac
         ])
 
 
-def project_audit_markdown(report: dict, lang: str = "pt") -> str:
+def health_markdown(health: dict, t: dict, change: dict | None = None) -> list[str]:
+    lines = [t["health"], "",
+             f"**{t['health_overall']}: {health['overall']} ({health['grade']})**"
+             + (f" — {t['health_provisional']}" if health["provisional"] else ""), ""]
+    if change and type(change.get("overall")) is int:
+        lines.extend([t["health_change"].format(since=str(change.get("since", ""))[:10],
+                                                delta=f"{change['overall']:+d}" if change["overall"] else "0"), ""])
+    lines.extend([t["health_columns"], "| --- | ---: | :---: | ---: |"])
+    for name, data in health["dimensions"].items():
+        score = t["health_na"] if data["score"] is None else str(data["score"])
+        delta = (change or {}).get("dimensions", {}).get(name)
+        if type(delta) is int and delta:
+            score += f" ({delta:+d})"
+        lines.append(f"| {t['health_names'][name]} | {score} | {data['grade'] or '—'} | {data['findings']} |")
+    lines.extend(["", t["health_note"], ""])
+    return lines
+
+
+def project_audit_markdown(report: dict, lang: str = "pt", change: dict | None = None) -> str:
     """Render a project-audit report for a human reader."""
     t = TEXT[lang if lang in TEXT else "pt"]
     lang = lang if lang in TEXT else "pt"
@@ -267,8 +349,11 @@ def project_audit_markdown(report: dict, lang: str = "pt") -> str:
         f"- {t['files']}: **{summary['assigned_files']}** {t['of']} {summary['eligible_files']} {t['eligible']}",
         f"- {t['coverage']}: **{t['complete'] if effective == 'BOUNDED_COMPLETE' else t['incomplete']}** (`{effective}`)",
         f"- {t['counts']}: " + ", ".join(f"{counts[name]} {t['severity'][name]}" for name in SEVERITY_ORDER),
-        f"- {t['tests']}", f"- {t['changes']}", "", t["first"], "",
+        f"- {t['tests']}", f"- {t['changes']}", "",
     ]
+    if "health" in report:
+        lines.extend(health_markdown(report["health"], t, change))
+    lines.extend([t["first"], ""])
     if first:
         _section(lines, first, t, lang, compact=False)
     else:

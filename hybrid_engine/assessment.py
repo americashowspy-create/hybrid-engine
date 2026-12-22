@@ -8,6 +8,8 @@ from pathlib import Path
 from .audit import SCANNABLE, SKIP_DIRS, scan
 from .db_guard import scan_database, scan_rls_coverage
 from .env_guard import scan_env_exposure
+from .archmap import build_map
+from .quality import Corpus, scan_quality
 from .suppressions import apply_suppressions, load_suppressions
 from .source_io import read_source, SourceReader
 from .structure import analyze_structure, is_generated
@@ -139,6 +141,54 @@ GUIDANCE = {
         "A wildcard CORS origin is configured.",
         "Confirm that the endpoint is public and never combined with credentials; otherwise list allowed origins.",
         "Private or credentialed endpoints reject unlisted origins, covered by a test."),
+    "ORPHAN_SOURCE_FILES": (
+        "No other file that was read imports or names these source files.",
+        "Search for dynamic uses (string paths, routing tables, build configuration, external callers). "
+        "If none exists, propose removing the files in their own small change.",
+        "The build and the relevant tests pass without the files, or their real entry point is documented."),
+    "UNUSED_DEPENDENCY": (
+        "A declared runtime dependency is not imported or named by any file that was read.",
+        "Confirm that no plugin, script or configuration loads it by name. If unused, remove it with the "
+        "package manager so that the lockfile is updated in the same change.",
+        "Install, build and tests pass after removal, and the lockfile reflects it."),
+    "UNREFERENCED_ASSETS": (
+        "Static files in a shipped directory are not named by any file that was read.",
+        "Check names built at run time, content stored in the database or CMS, and links from outside the site. "
+        "Remove only what is confirmed unused, keeping originals elsewhere if they have value.",
+        "The affected pages render every image, font and media file after the removal."),
+    "NEAR_DUPLICATE_SOURCE": (
+        "Source files share most of their significant lines.",
+        "Compare the copies and decide whether the difference is intentional. Where it is not, extract the "
+        "shared part once and keep only the real variation in each caller.",
+        "Behavior of every former copy is covered by a test or a recorded manual check."),
+    "HEAVY_STATIC_ASSETS": (
+        "Large static files are shipped from this directory.",
+        "Measure what the affected pages actually download. Resize and convert images to a modern format, "
+        "compress media, subset fonts, and load below-the-fold media on demand.",
+        "A before/after measurement of transferred bytes for the affected pages is recorded."),
+    "ROUTES_NOT_LAZY": (
+        "Every routed screen is imported up front in the router file.",
+        "Load rarely visited screens on demand with the framework's lazy loading, keeping the landing route eager.",
+        "The initial bundle is smaller in a recorded build comparison and every route still opens."),
+    "HEAVY_LIBRARY_IMPORT": (
+        "A large library is imported as a whole.",
+        "Import only the members that are used, or replace the library with a lighter equivalent where it is "
+        "used for one or two helpers.",
+        "A recorded build comparison shows the change in bundle size; behavior is unchanged."),
+    "QUERY_IN_LOOP": (
+        "A data-access call appears inside a loop.",
+        "Confirm how many iterations occur in practice. Where the loop grows with data, fetch the rows in one "
+        "query (an IN filter, a join or a batch call) and combine them in memory.",
+        "A test or trace shows a fixed number of queries regardless of the number of items."),
+    "SELECT_ALL_COLUMNS": (
+        "Queries request every column of a table.",
+        "List the columns the caller uses, especially on tables with large or sensitive fields.",
+        "The query names its columns and the consuming code still receives what it needs."),
+    "FK_WITHOUT_INDEX": (
+        "A foreign-key column has no index starting with it in the SQL sources.",
+        "Check the live schema and query plans with authorized read-only access. Where joins or cascades use "
+        "the column, propose an index in a reviewed migration; do not apply it during assessment.",
+        "An authorized query plan shows the index in use, and the migration has a rollback."),
 }
 DEFAULT_GUIDANCE = (
     "The source contains a heuristic indicator, not a verified defect.",
@@ -326,6 +376,19 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
             _finding("db_guard", item["rule"], item["severity"], item["category"],
                      item["path"], item["line"], item["message"])
             for item in rls_coverage["findings"])
+    quality = {"status": "NOT_CHECKED_IN_SCOPED_RUN", "findings": []}
+    architecture_map = None
+    if selected is None:
+        corpus = Corpus(root, tree.files)
+        quality = scan_quality(corpus)
+        architecture_map = build_map(corpus)
+        for item in quality["findings"]:
+            finding = _finding(item["source"], item["rule"], item["severity"], item["category"],
+                               item["path"], item["line"], item["message"])
+            for key in ("related_paths", "metrics"):
+                if key in item:
+                    finding[key] = item[key]
+            findings.append(finding)
     suppression_state = load_suppressions(root)
     detected = len(findings)
     findings, suppressed = apply_suppressions(findings, suppression_state)
@@ -377,6 +440,7 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
             "db_findings_truncated": database["findings_truncated"],
             "env_exposure": {k: v for k, v in env_exposure.items() if k != "findings"},
             "rls_coverage": {k: v for k, v in rls_coverage.items() if k != "findings"},
+            "quality": {k: v for k, v in quality.items() if k not in ("findings", "limitations")},
         },
         "database_signals": database["database_signals"], "structure": structure, "packages": packages,
         "summary": {
@@ -389,6 +453,7 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
         },
         "findings": findings, "recommendations": recommendations,
         "suppressed": suppressed,
+        **({"architecture_map": architecture_map} if architecture_map is not None else {}),
         "suppressions": {
             "file": suppression_state["file"], "status": suppression_state["status"],
             "valid_entries": len(suppression_state["entries"]),
@@ -408,6 +473,8 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
             "Only a justified entry in .hybrid-ignore.json moves a finding to the suppressed list; it stays reported.",
             "Private .env contents are never opened; tracking is read from the Git index and ignore rules only.",
             "Missing row-level security is inferred from Supabase SQL sources, not from the live database.",
+            "Hygiene and performance indicators match text; an unreferenced file may still be used at run time.",
+            "Performance indicators are opportunities to measure; nothing was timed or profiled.",
             "Generated Supabase types can be exempted from the size heuristic, not other security rules.",
             "Secrets and matched source code excerpts are never included in the report.",
             "No real .env file, production database, network API, application script or test is accessed.",

@@ -40,6 +40,11 @@ ENABLE_RLS = re.compile(
     r"\s+(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b", re.IGNORECASE)
 DROP_TABLE = re.compile(
     r"\bDROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?((?:\"[^\"]+\"|[\w$]+)(?:\s*\.\s*(?:\"[^\"]+\"|[\w$]+))?)", re.IGNORECASE)
+# RLS enabled from PL/pgSQL (EXECUTE format('ALTER TABLE public.%I ENABLE ...', name)).
+DYNAMIC_RLS = re.compile(r"ALTER\s+TABLE\s+[^;]{0,120}?%[Is][^;]{0,120}?(?:ENABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY",
+                         re.IGNORECASE)
+CATALOG_LOOP = re.compile(r"\bpg_tables\b|\binformation_schema\s*\.\s*tables\b|\bpg_class\b", re.IGNORECASE)
+SQL_STRING_NAME = re.compile(r"'([A-Za-z_][\w$]{0,62})'")
 SQL_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 MAX_SQL_FILES = 2000
 MAX_SQL_TOTAL_BYTES = 32 * 1024 * 1024
@@ -223,6 +228,7 @@ def scan_rls_coverage(root: Path, files: list[str], *, reader=None) -> dict:
         result["status"] = "INCOMPLETE"
         return result
     created: dict[str, tuple[str, int]] = {}
+    all_dynamic = False
     protected: set[str] = set()
     dropped: set[str] = set()
     total = 0
@@ -249,12 +255,22 @@ def scan_rls_coverage(root: Path, files: list[str], *, reader=None) -> dict:
             name = _public_table(match.group(1))
             if name:
                 protected.add(name)
+        if DYNAMIC_RLS.search(text):
+            # The statement is built at run time. Tables named as string literals in the
+            # same file are taken as its targets; a loop over the catalog covers them all.
+            result["dynamic_enable_statements"] = result.get("dynamic_enable_statements", 0) + 1
+            protected.update(name.lower() for name in SQL_STRING_NAME.findall(text))
+            if CATALOG_LOOP.search(text):
+                all_dynamic = True
         for match in DROP_TABLE.finditer(text):
             name = _public_table(match.group(1))
             if name:
                 dropped.add(name)
     result["status"] = "CHECKED"
     result["tables_seen"] = len(created)
+    if all_dynamic:
+        result["note"] = "Row-level security is enabled by a loop over the catalog; individual tables were not matched."
+        return result
     for name in sorted(created):
         if name in protected or name in dropped:
             continue
