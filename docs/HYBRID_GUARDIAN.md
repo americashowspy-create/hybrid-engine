@@ -1,4 +1,4 @@
-# Hybrid Guardian + Checkpoint — v0.13.0
+# Hybrid Guardian + Checkpoint — v0.14.0
 
 O Hybrid Guardian é um **recurso opcional, instalável em qualquer repositório Git local**, para manter a continuidade do projeto quando diferentes programadores e agentes de IA participam do desenvolvimento. O instalador não exige dependências Python externas em tempo de execução; o gate instalado pode ser executado independentemente do checkout do Hybrid Engine.
 
@@ -38,7 +38,8 @@ CLAUDE.md                  # mesma instrução para agentes compatíveis
 .github/workflows/hybrid-guardian.yml
 .github/CODEOWNERS         # apenas se --owner for informado
 .hybrid-guardian/
-  guardian.py              # gate autocontido: status, checkpoint, verify
+  guardian.py              # gate autocontido: status, checkpoint, verify, finish, history, restore
+  manifest.json            # hashes dos arquivos do Guardian, usados pelo upgrade
   policy.json
   README.md
   GITHUB_SETUP.md
@@ -50,7 +51,7 @@ CLAUDE.md                  # mesma instrução para agentes compatíveis
   checkpoints/             # é criado quando o primeiro registro é salvo
 ```
 
-**A instalação não confirma a arquitetura real do projeto**. Os documentos são preenchidos com `NOT_VERIFIED` até que o responsável os valide. Um humano ou agente autorizado deve registrar os invariantes de negócios, UI/UX, testes e operação.
+**A instalação não confirma a arquitetura real do projeto**. Desde a v0.14.0, `ARCHITECTURE.md` e `CURRENT_STATE.md` nascem com uma seção "Detected at install" montada só a partir dos nomes dos arquivos rastreados e dos nomes dos scripts do `package.json` (tecnologias, pastas, migrações SQL, testes, workflows, branch e commit). É um ponto de partida: os documentos continuam marcados `NOT_VERIFIED` até que o responsável os valide. Depois de criados, os documentos de contexto pertencem ao projeto e o instalador nunca mais os compara nem reescreve. Um humano ou agente autorizado deve registrar os invariantes de negócios, UI/UX, testes e operação.
 
 ## B. O ciclo de trabalho obrigatório
 
@@ -86,7 +87,35 @@ python3 .hybrid-guardian/guardian.py finish --target . \
 python3 .hybrid-guardian/guardian.py merge --target . --pr 12
 ```
 
-O `finish` nunca faz push. Arquivos novos exigem `--include-untracked`, e nomes típicos de segredo (`.env`, `*.pem`, `*.key`) são recusados; isso **não** examina o conteúdo dos arquivos. O `merge` exige o GitHub CLI (`gh`) autenticado, PR fora de rascunho e todos os checks verdes no commit exato. Ele é um atalho seguro, **não uma trava**: quem usar o botão do GitHub passa por fora, a menos que exista um Ruleset.
+Arquivos novos exigem `--include-untracked`, e nomes típicos de segredo (`.env`, `*.pem`, `*.key`) são recusados; isso **não** examina o conteúdo dos arquivos.
+
+Desde a v0.14.0 o `finish`:
+
+- **Mostra tudo o que falta de uma vez.** Se não houver onboarding na branch ou se `HANDOFF.md`/`CURRENT_STATE.md` não tiverem sido alterados, o resultado é `BLOCKED` com a lista completa em `issues` e o comando para resolver cada item em `next`, antes de gravar qualquer coisa.
+- **`--update-docs`** anexa a nota, com data e agente, a uma seção "Work log" nos dois documentos. Se o gate reprovar depois, os documentos voltam ao que eram.
+- **`--run-tests`** roda o comando de teste reconhecido do projeto (`npm test`, `pytest` ou `unittest`) e grava no checkpoint o comando, o código de saída e a duração, com `tests_source: executed_by_guardian`. Use `--test-command "..."` para um comando específico; ele é executado sem shell. Se os testes falharem, ou se criarem arquivos novos não ignorados, nada é gravado nem commitado. A saída dos testes não é armazenada. **Isso executa código do projeto**: só use onde rodar os testes já é permitido.
+- **`--push`** envia a branch de trabalho para `origin` depois do commit. Nunca envia a branch principal. Se o envio falhar, o commit continua local e o resultado traz o erro e o comando para repetir.
+
+Sem `--push`, o `finish` não envia nada.
+
+```bash
+python3 .hybrid-guardian/guardian.py finish --target . --base-ref origin/main \
+   --note "Corrigida a ordenação do menu" --update-docs --run-tests --push --apply
+```
+
+### Histórico e restauração
+
+```bash
+# Lista os checkpoints, do mais novo ao mais antigo, com o commit de cada um.
+python3 .hybrid-guardian/guardian.py history --target . --format text
+
+# Prévia; acrescente --apply para criar a branch restore/ID naquele commit.
+python3 .hybrid-guardian/guardian.py restore --target . --checkpoint ID
+```
+
+Na lista, `PASSED*` indica testes executados pelo Guardian; sem asterisco, o resultado foi declarado pelo autor. O `restore` **não apaga nem reescreve nada**: cria uma branch nova no commit que salvou o checkpoint e muda para ela; a branch em que você estava continua intacta, e o resultado informa o comando para voltar. Ele exige a árvore de trabalho limpa e só funciona para checkpoints que chegaram a um commit. Restaura arquivos do repositório, **não** banco de dados, armazenamento ou configuração de produção.
+
+O `status` passa a avisar quando arquivos com nome típico de segredo estão rastreados pelo Git. O `merge` exige o GitHub CLI (`gh`) autenticado, PR fora de rascunho e todos os checks verdes no commit exato. Ele é um atalho seguro, **não uma trava**: quem usar o botão do GitHub passa por fora, a menos que exista um Ruleset.
 
 ### Atualizar um projeto que já usa o Guardian
 
@@ -117,11 +146,11 @@ A verificação automática exige que `HANDOFF.md` e `CURRENT_STATE.md` **sejam 
 
 ## E. Validar no Hybrid Engine e controlar instalação externa
 
-O Guardian faz parte do **Hybrid Engine v0.13.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
+O Guardian faz parte do **Hybrid Engine v0.14.0**. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
 
 ```bash
 python3 -m unittest discover -s tests -v
 python3 -m hybrid_engine.guardian --help
 ```
 
-Antes de aplicar no projeto-alvo, revise a prévia, confira permissões e ative Rulesets somente com autorização do administrador. A PR #22 possui CI completo aprovado com 305 testes no Python 3.11. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.
+Antes de aplicar no projeto-alvo, revise a prévia, confira permissões e ative Rulesets somente com autorização do administrador. A PR #22 (v0.12.0) teve CI completo aprovado com 305 testes no Python 3.11; a v0.14.0 foi validada localmente com 348 testes em Python 3.11, 3.12 e 3.13, incluindo a atualização de um projeto com Guardian 0.13.0. **Nenhuma instalação automática em outros projetos é realizada**. Para remover o Guardian de um projeto, primeiro desative com autorização o status check obrigatório no GitHub, depois remova os arquivos por PR de manutenção e preserve o histórico de checkpoints conforme a política da organização.

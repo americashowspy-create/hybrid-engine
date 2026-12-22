@@ -1,6 +1,6 @@
-# Architecture — Hybrid Engine v0.11.2 (visão geral)
+# Architecture — Hybrid Engine v0.14.0 (visão geral)
 
-Este documento descreve as camadas arquiteturais originalmente implementadas. A evolução desde a v0.10 acrescentou `assess`, `advise`, `evidence-import`, `project-audit`, DB Guard, análise estrutural por partições, `workspace` com lotes de arquivos e `coverage_summary`. Na v0.11.2, `--strict-coverage` e `--include-file-manifest` ampliam a rastreabilidade de auditorias locais sem executar o projeto-alvo. Veja [README](../README.md), [Assessment](ASSESSMENT.md) e [Project Audit](PROJECT_AUDIT.md).
+Este documento descreve as camadas arquiteturais originalmente implementadas. A evolução desde a v0.10 acrescentou `assess`, `advise`, `evidence-import`, `project-audit`, DB Guard, análise estrutural por partições, `workspace` com lotes de arquivos e `coverage_summary`. Na v0.11.2, `--strict-coverage` e `--include-file-manifest` ampliam a rastreabilidade de auditorias locais sem executar o projeto-alvo. A v0.14.0 acrescentou `env_guard` (arquivos `.env` expostos ao Git), a verificação de RLS nas migrações do Supabase, `suppressions` (exceções com justificativa em `.hybrid-ignore.json`) e `summary` (resumo legível em português ou inglês), além de `history`, `restore` e do `finish` em um passo no Guardian. Veja [README](../README.md), [Detecção](DETECCAO.md), [Assessment](ASSESSMENT.md) e [Project Audit](PROJECT_AUDIT.md).
 
 ## Layer model
 

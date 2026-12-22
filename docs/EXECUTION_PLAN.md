@@ -1,3 +1,5 @@
+> **Documento histórico.** Registra missões encerradas até a v0.11. Afirmações como "repositório privado" valiam na época; hoje o repositório é **público**. Para o estado atual, veja o [README](../README.md) e o [CHANGELOG](../CHANGELOG.md).
+
 # Revisão final de integração pré-PR
 
 ## Resultado atual: READY_WITH_CAVEATS
