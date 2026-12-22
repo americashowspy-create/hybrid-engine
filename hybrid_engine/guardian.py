@@ -971,6 +971,19 @@ def history(target: str, limit: int = 50) -> dict:
     _load_policy(root)
     directory = _safe_path(root, CHECKPOINT_DIR)
     names = sorted((p.name for p in directory.glob("*.json")), reverse=True) if directory.is_dir() else []
+    # One walk of the history gives each checkpoint's commit and a reliable order:
+    # IDs created within the same second differ only by a random suffix.
+    log = _run_git(root, "log", "--diff-filter=A", "--name-only", "--format=commit %H",
+                   "--", CHECKPOINT_DIR, allow_failure=True)
+    commits: dict[str, str] = {}
+    current = ""
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            current = line[7:].strip()
+        elif line.strip() and current:
+            commits.setdefault(line.strip().rsplit("/", 1)[-1], current)
+    rank = {name: position for position, name in enumerate(commits)}
+    names.sort(key=lambda name: (name in rank, rank.get(name, 0)))  # Uncommitted first, then newest commit.
     entries = []
     for name in names[:max(1, min(limit, 500))]:
         rel = f"{CHECKPOINT_DIR}/{name}"
@@ -980,7 +993,7 @@ def history(target: str, limit: int = 50) -> dict:
             continue
         if not isinstance(data, dict) or data.get("kind") != "hybrid.guardian.checkpoint.v1":
             continue
-        commit = _checkpoint_commit(root, rel)
+        commit = commits.get(name, "")
         entries.append({
             "id": name[:-5], "created_at": data.get("created_at"),
             "note": str(data.get("note", ""))[:300], "agent": str(data.get("agent", ""))[:120],
