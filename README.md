@@ -4,7 +4,7 @@
 
 O **Hybrid Engine** é um framework público e independente de fornecedor para orientar agentes de IA no diagnóstico, na revisão e na evolução de software. Combina um **protocolo portátil** (Codex, Claude Code, ChatGPT com ferramentas, IDEs e outros) com uma **CLI Python opcional** de análise estática e integração controlada com GitHub.
 
-**Versão atual: `0.12.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
+**Versão atual: `0.13.0`** · Python **3.11+** · Licença [MIT](LICENSE) · Repositório **público** · [English](docs/README_EN.md)
 
 > **Importante:** o Hybrid **não é um modelo de IA**, não é plugin nativo, não substitui o raciocínio do agente e não concede automaticamente acesso a código ou sistemas. Um agente precisa de **ferramentas e permissões reais**. Auditorias amplas são **somente leitura por padrão**; correções, PRs, merges e deploys exigem autorização apropriada.
 
@@ -73,7 +73,7 @@ Peça **SHA real, arquivos e linhas relevantes, cobertura, comandos e saídas**,
 
 [Guia para iniciantes](docs/COMECE_AQUI.md) · [Prompt genérico para sites e repositórios](docs/AGENT_COMPATIBILITY.md) · [Exemplos de tarefas](docs/EXEMPLOS_DE_COMANDOS.md).
 
-## 🛡️ Hybrid Guardian + Checkpoint (v0.12.0 candidata)
+## 🛡️ Hybrid Guardian + Checkpoint
 
 **Nova opção de governança para qualquer repositório Git sob sua autorização**, incluindo projetos existentes, sem instalar nada automaticamente nos projetos externos. O Guardian pode instalar um protocolo com três níveis:
 
@@ -105,7 +105,7 @@ A instalação adiciona arquivos `AGENTS.md`/`CLAUDE.md` ou seções marcadas, p
 
 | Recurso | O que entrega |
 | --- | --- |
-| **Guardian + Checkpoint (v0.12.0)** | Instalador opt-in para protocolo de agentes, checkpoint com hashes, histórico de handoff e verificação de PR com proteção de branch configurada separadamente. |
+| **Guardian + Checkpoint (v0.13.0)** | Instalador opt-in para protocolo de agentes, checkpoint com hashes, histórico de handoff e verificação de PR com proteção de branch configurada separadamente. |
 | **`project-audit`** | Relatório JSON somente leitura combinando Assessment e Advisor; não executa scripts do projeto-alvo. |
 | **Auditoria automática de projetos grandes (v0.11.1)** | Segunda análise em lotes **exatos de até 250 arquivos**, até **16 lotes / 4.000 arquivos elegíveis atribuídos**, quando a primeira leitura alcança o teto. |
 | **Resumo de cobertura (v0.11.2)** | `coverage_summary` informa arquivos enumerados, elegíveis, atribuídos, pendentes, descartados e contagens efetivamente examinadas pelos scanners. |

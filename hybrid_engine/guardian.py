@@ -6,6 +6,7 @@ Usage:
     python -m hybrid_engine.guardian verify --target PATH --base-ref main
     python -m hybrid_engine.guardian finish --target PATH --base-ref main --note '...' --apply
     python -m hybrid_engine.guardian merge --target PATH --pr 12 --apply
+    python -m hybrid_engine.guardian upgrade --target PATH --apply
 
 Only ``merge`` contacts GitHub, through the user's own authenticated ``gh``.
 This file is self-contained and copied into a guarded target, so its CI requires
@@ -25,7 +26,7 @@ import subprocess
 import sys
 import tempfile
 
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 GUARD_DIR = ".hybrid-guardian"
 CHECKPOINT_DIR = f"{GUARD_DIR}/checkpoints"
 ONBOARD_DIR = f"{GUARD_DIR}/onboarding"
@@ -36,6 +37,18 @@ MARKER_END = "<!-- HYBRID_GUARDIAN_END -->"
 MAX_CHANGED_FILES = 1024
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
+WORKFLOW_PATH = ".github/workflows/hybrid-guardian.yml"
+MANIFEST_PATH = f"{GUARD_DIR}/manifest.json"
+AGENT_DOCS = ("AGENTS.md", "CLAUDE.md")
+# Pristine 0.12.0 files, which predate the manifest (workflow hashed with "{BRANCH}").
+LEGACY_SHA256 = {
+    GUARD_SCRIPT: "dc2e5eb8e39728f669c8e04b17e9fee68b067ae0b813f0b80663a32f315ce533",
+    f"{GUARD_DIR}/README.md": "c5a1864e5bbe6966dbf19885a802bf16bd77eed07f89bb07e49fb5709c16a75e",
+    f"{GUARD_DIR}/GITHUB_SETUP.md": "f521f9adee56199726703ae0418f1a3b20af27daae51b8ae68c4b816cd19e6aa",
+    WORKFLOW_PATH: "064ece126518959225b85d4d7ace30fdf492c1553b337f8fe5d6e3c35bbc6baf",
+    "AGENTS.md": "3ef8e6658dd7e2c09bf003594af099f1ffaf9ffec943f2130e8082c6bc45d377",
+    "CLAUDE.md": "3ef8e6658dd7e2c09bf003594af099f1ffaf9ffec943f2130e8082c6bc45d377",
+}
 GATE_CHECK = "guardian-gate"
 SECRET_NAME = re.compile(
     r"(?:\.env(?:\..+)?|.+\.(?:pem|key|p12|pfx|jks|keystore)|id_(?:rsa|dsa|ecdsa|ed25519))",
@@ -181,6 +194,37 @@ def _validate_branch(name: str) -> str:
     return name
 
 
+def _text_sha256(text: str) -> str:
+    return hashlib.sha256(text.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+
+
+def _agent_section(text: str, label: str) -> str | None:
+    if MARKER_START not in text and MARKER_END not in text:
+        return None
+    start, end = text.find(MARKER_START), text.find(MARKER_END)
+    if text.count(MARKER_START) != 1 or text.count(MARKER_END) != 1 or start > end:
+        raise GuardianError(f"Unbalanced existing guardian markers in {label}")
+    return text[start:end + len(MARKER_END)]
+
+
+def _managed_content(default_branch: str) -> dict[str, str]:
+    """Content owned by Guardian; context, decisions and records are project-owned."""
+    templates = _context_templates()
+    section = _agent_section(_agent_instructions(), "template")
+    return {
+        GUARD_SCRIPT: Path(__file__).read_text(encoding="utf-8"),
+        WORKFLOW_PATH: _workflow(default_branch),
+        **{p: templates[p] for p in (f"{GUARD_DIR}/README.md", f"{GUARD_DIR}/GITHUB_SETUP.md")},
+        **{doc: section for doc in AGENT_DOCS},
+    }
+
+
+def _manifest(managed: dict[str, str]) -> str:
+    return _json({"schema_version": 1, "kind": "hybrid.guardian.manifest.v1",
+                  "guardian_version": VERSION,
+                  "managed_sha256": {p: _text_sha256(c) for p, c in managed.items()}})
+
+
 def _build_install(root: Path, mode: str, default_branch: str, owner: str | None) -> dict[str, str]:
     if mode not in ("guided", "protected", "strict"):
         raise GuardianError("Unknown guardian mode")
@@ -189,7 +233,8 @@ def _build_install(root: Path, mode: str, default_branch: str, owner: str | None
     files = {
         POLICY_PATH: _json(_policy(mode, default_branch)),
         GUARD_SCRIPT: Path(__file__).read_text(encoding="utf-8"),
-        ".github/workflows/hybrid-guardian.yml": _workflow(default_branch),
+        WORKFLOW_PATH: _workflow(default_branch),
+        MANIFEST_PATH: _manifest(_managed_content(default_branch)),
         **_context_templates(),
     }
     if owner:
@@ -272,6 +317,83 @@ def install(target: str, mode: str = "protected", default_branch: str = "main",
             "updated_files": sorted(updated),
             "unchanged_files": sorted(set(desired) - set(created) - set(updated)),
             "github_branch_ruleset": "MANUAL_ADMIN_SETUP_REQUIRED" if mode != "guided" else "OPTIONAL"}
+
+
+def _version_tuple(value: object) -> tuple[int, ...]:
+    if not isinstance(value, str) or not re.fullmatch(r"\d{1,4}\.\d{1,4}\.\d{1,4}", value):
+        raise GuardianError("Invalid installed guardian version")
+    return tuple(int(part) for part in value.split("."))
+
+
+def _recorded_hashes(root: Path, installed: str, default_branch: str) -> dict[str, str]:
+    path = _safe_path(root, MANIFEST_PATH)
+    if path.is_file():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        hashes = data.get("managed_sha256") if isinstance(data, dict) else None
+        if data.get("kind") != "hybrid.guardian.manifest.v1" or not isinstance(hashes, dict):
+            raise GuardianError("Invalid guardian manifest")
+        return hashes
+    return LEGACY_SHA256 if installed == "0.12.0" else {}
+
+
+def upgrade(target: str, replace_customized: bool = False, apply: bool = False) -> dict:
+    """Update only Guardian-owned files. Never touches context, records, mode or owners.
+
+    A file edited by the project is reported and blocks the upgrade, unless its
+    replacement is explicitly authorized.
+    """
+    root = _root(target)
+    policy = _load_policy(root)
+    installed = policy.get("guardian_version")
+    if _version_tuple(installed) > _version_tuple(VERSION):
+        raise GuardianError(f"Installed Guardian {installed} is newer than {VERSION}")
+    default_branch = _validate_branch(str(policy.get("default_branch", "")))
+    managed = _managed_content(default_branch)
+    recorded = _recorded_hashes(root, installed, default_branch)
+    legacy = recorded is LEGACY_SHA256
+    writes, customized, skipped = {}, [], []
+    for rel, new in managed.items():
+        path = _safe_path(root, rel)
+        full = path.read_text(encoding="utf-8") if path.is_file() else None
+        old = full
+        if rel in AGENT_DOCS:
+            old = _agent_section(full, rel) if full is not None else None
+            if old is None:  # The project removed or never had this section.
+                skipped.append(rel)
+                continue
+        if old == new:
+            continue
+        if old is not None:
+            known = old
+            if legacy and rel == WORKFLOW_PATH:
+                known = old.replace(f"branches: [{default_branch}]", "branches: [{BRANCH}]")
+            if _text_sha256(known) != recorded.get(rel):
+                customized.append(rel)
+        writes[rel] = full.replace(old, new) if rel in AGENT_DOCS else new
+    for rel, new in ((MANIFEST_PATH, _manifest(managed)),
+                     (POLICY_PATH, _json({**policy, "guardian_version": VERSION}))):
+        path = _safe_path(root, rel)
+        if not path.is_file() or path.read_text(encoding="utf-8") != new:
+            writes[rel] = new
+    result = {"from_version": installed, "to_version": VERSION, "mode": policy["mode"],
+              "files": sorted(writes), "customized_files": sorted(customized),
+              "skipped_files": sorted(skipped)}
+    if not writes:
+        return {"status": "UP_TO_DATE", **result}
+    if customized and not replace_customized:
+        return {"status": "BLOCKED", **result,
+                "issues": ["project changed Guardian files; review them, then use --replace-customized"]}
+    if not apply:
+        return {"status": "PREVIEW", **result}
+    branch = _run_git(root, "branch", "--show-current")
+    if not branch or branch == default_branch:
+        raise GuardianError("Upgrade requires a feature branch, not the default branch or a detached HEAD")
+    if _run_git(root, "status", "--porcelain", "--", *sorted(writes)):
+        raise GuardianError("Commit or discard changes to Guardian files before upgrading")
+    for rel, content in writes.items():
+        _atomic_write(_safe_path(root, rel), content)
+    return {"status": "UPGRADED", **result,
+            "next": "Onboard, review git diff, then finish on this branch"}
 
 
 def _git_status_paths(root: Path, base_ref: str, include_untracked: bool) -> list[str]:
@@ -708,6 +830,11 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--target", required=True)
     check.add_argument("--base-ref", required=True)
     check.add_argument("--ci", action="store_true", help="Ignore untracked local files")
+    upgrade_cmd = sub.add_parser("upgrade", help="Update Guardian-owned files, keeping project content")
+    upgrade_cmd.add_argument("--target", required=True)
+    upgrade_cmd.add_argument("--replace-customized", action="store_true",
+                             help="Authorize replacing Guardian files edited by the project")
+    upgrade_cmd.add_argument("--apply", action="store_true")
     finish_cmd = sub.add_parser("finish", help="Checkpoint, verify and commit (never pushes)")
     finish_cmd.add_argument("--target", required=True)
     finish_cmd.add_argument("--base-ref", required=True)
@@ -735,6 +862,8 @@ def main(argv: list[str] | None = None) -> int:
             result = save_checkpoint(args.target, args.base_ref, args.note, args.agent, args.tests, args.apply)
         elif args.action == "verify":
             result = verify(args.target, args.base_ref, args.ci)
+        elif args.action == "upgrade":
+            result = upgrade(args.target, args.replace_customized, args.apply)
         elif args.action == "finish":
             result = finish(args.target, args.base_ref, args.note, args.agent, args.tests,
                             args.message, args.include_untracked, args.apply)

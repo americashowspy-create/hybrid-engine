@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 from hybrid_engine.cli import main as cli_main
 from hybrid_engine.guardian import (GuardianError, install, main, save_checkpoint, onboard,
-                                    finish, merge, status, verify, GUARD_SCRIPT, CHECKPOINT_DIR)
+                                    finish, merge, status, upgrade, verify, GUARD_SCRIPT, CHECKPOINT_DIR, VERSION,
+                                    _agent_section, _text_sha256)
 
 
 def git(root, *args):
@@ -306,6 +307,74 @@ class GuardianTests(unittest.TestCase):
         hook.write_text("#!/bin/sh\necho '# hook' >> app.py\ngit add app.py\n")
         hook.chmod(0o755)
         self.assertEqual(finish(str(self.root), "main", "x", apply=True)["status"], "BLOCKED")
+
+    def make_legacy(self):
+        """Turn the install into an older one whose managed files are pristine."""
+        self.ready_feature()
+        guard = self.root / ".hybrid-guardian"
+        (guard / "guardian.py").write_text("# old release\n")
+        agents = self.root / "AGENTS.md"
+        agents.write_text("# Mine\n" + agents.read_text().replace("mandatory project", "old project")
+                          + "\nMy footer\n")
+        manifest = json.loads((guard / "manifest.json").read_text())
+        manifest["managed_sha256"][GUARD_SCRIPT] = _text_sha256("# old release\n")
+        manifest["managed_sha256"]["AGENTS.md"] = _text_sha256(
+            _agent_section(agents.read_text(), "AGENTS.md"))
+        (guard / "manifest.json").write_text(json.dumps(manifest))
+        policy = json.loads((guard / "policy.json").read_text())
+        policy.update(guardian_version="0.12.0", team_note="keep me")
+        (guard / "policy.json").write_text(json.dumps(policy))
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-m", "older guardian")
+
+    def test_upgrade_preserves_project_content(self):
+        self.make_legacy()
+        preview = upgrade(str(self.root))
+        self.assertEqual(preview["status"], "PREVIEW")
+        self.assertEqual(git(self.root, "status", "--porcelain"), "")
+        self.assertEqual(upgrade(str(self.root), apply=True)["status"], "UPGRADED")
+        changed = set(git(self.root, "diff", "--name-only").splitlines())
+        self.assertEqual(changed, {GUARD_SCRIPT, "AGENTS.md", ".hybrid-guardian/manifest.json",
+                                   ".hybrid-guardian/policy.json"})
+        text = (self.root / "AGENTS.md").read_text()
+        self.assertTrue(text.startswith("# Mine\n") and text.endswith("\nMy footer\n"))
+        self.assertIn("mandatory project", text)
+        policy = json.loads((self.root / ".hybrid-guardian/policy.json").read_text())
+        self.assertEqual((policy["team_note"], policy["mode"], policy["guardian_version"]),
+                         ("keep me", "protected", VERSION))
+        self.assertEqual(upgrade(str(self.root))["status"], "UP_TO_DATE")
+
+    def test_upgrade_blocks_customized_files_without_consent(self):
+        self.make_legacy()
+        (self.root / GUARD_SCRIPT).write_text("# our own fork\n")
+        git(self.root, "commit", "-am", "custom")
+        blocked = upgrade(str(self.root), apply=True)
+        self.assertEqual((blocked["status"], blocked["customized_files"]), ("BLOCKED", [GUARD_SCRIPT]))
+        self.assertEqual(git(self.root, "status", "--porcelain"), "")
+        self.assertEqual(upgrade(str(self.root), replace_customized=True, apply=True)["status"], "UPGRADED")
+
+    def test_upgrade_refuses_default_branch_dirty_files_and_downgrade(self):
+        self.make_legacy()
+        with (self.root / "AGENTS.md").open("a") as out:
+            out.write("pending edit\n")
+        with self.assertRaisesRegex(GuardianError, "Commit or discard"):
+            upgrade(str(self.root), apply=True)
+        git(self.root, "checkout", "--", "AGENTS.md")
+        git(self.root, "branch", "-f", "main", "HEAD")
+        git(self.root, "checkout", "main")
+        with self.assertRaisesRegex(GuardianError, "feature branch"):
+            upgrade(str(self.root), apply=True)
+        policy = self.root / ".hybrid-guardian/policy.json"
+        policy.write_text(policy.read_text().replace("0.12.0", "99.0.0"))
+        with self.assertRaisesRegex(GuardianError, "newer"):
+            upgrade(str(self.root))
+
+    def test_upgrade_does_not_add_removed_agent_section(self):
+        self.make_legacy()
+        (self.root / "CLAUDE.md").write_text("# only ours\n")
+        git(self.root, "commit", "-am", "no section")
+        self.assertEqual(upgrade(str(self.root), apply=True)["skipped_files"], ["CLAUDE.md"])
+        self.assertEqual((self.root / "CLAUDE.md").read_text(), "# only ours\n")
 
     def fake_github(self, **changes):
         sha = "a" * 40
