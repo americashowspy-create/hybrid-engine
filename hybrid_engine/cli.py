@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         "guardian", help="Opt-in Guardian + Checkpoint for an authorized Git repository")
     guardian_parser.add_argument(
         "guardian_args", nargs=argparse.REMAINDER,
-        help="Guardian command and flags: init/onboard/checkpoint/verify/finish/merge/upgrade/status")
+        help="Guardian command and flags: init/onboard/checkpoint/verify/finish/history/restore/merge/upgrade/status")
 
     advisor = sub.add_parser("advise", help="Offline implementation review orders from an assessment")
     advisor.add_argument("--report", type=Path, required=True)
