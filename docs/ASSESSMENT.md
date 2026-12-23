@@ -1,6 +1,6 @@
 # Audit Intelligence, System Design e Evidence Bridge — documentação técnica
 
-Os módulos iniciais chegaram à `main` na PR #15 (v0.10.0). A v0.11.2 teve 287 testes e CI hospedado aprovado na [PR #20](https://github.com/americashowspy-create/hybrid-engine/pull/20) e na [main](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44288317307). A v0.14.0 acrescentou regras, exceções com justificativa e o resumo legível, descritos em [Detecção](DETECCAO.md); o assessment schema v1 ganhou apenas campos aditivos (`suppressed`, `suppressions`, `coverage.env_exposure`, `coverage.rls_coverage`). Os registros de CI antigo abaixo são históricos, não o estado atual.
+Os módulos iniciais chegaram à `main` na PR #15 (v0.10.0). A v0.11.2 teve 287 testes e CI hospedado aprovado na [PR #20](https://github.com/americashowspy-create/hybrid-engine/pull/20) e na [main](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44288317307). A v0.14.0 acrescentou regras, exceções com justificativa e o resumo legível, descritos em [Detecção](DETECCAO.md); o assessment schema v1 ganhou apenas campos aditivos (`suppressed`, `suppressions`, `coverage.env_exposure`, `coverage.rls_coverage`). A v0.15.0 acrescentou os indícios de saneamento e rapidez, descritos em [Qualidade](QUALIDADE.md), e o campo `coverage.quality`. A versão atual é a v0.16.0; veja o [CHANGELOG](../CHANGELOG.md). Os registros de CI antigo abaixo são históricos, não o estado atual.
 Implementação experimental, offline e independente de agente/LLM. Não é pentest,
 certificação de segurança ou verificação de comportamento em produção.
 
@@ -223,7 +223,7 @@ Consulte [EXECUTION_PLAN.md](EXECUTION_PLAN.md) para testes realmente executados
 comparações dos pilotos, medições, commits e limitações remanescentes.
 Na v0.10.0, o CI hospedado era CI_NOT_VERIFIED; na v0.11.2, o CI hospedado da PR #20 e da main passou. Nenhum CI comprova por si só segurança de produção.
 
-## Em desenvolvimento: handoff seguro do Advisor (v0.11)
+## Handoff seguro do Advisor (desde a v0.11.0)
 
 O comando experimental `gh-advice-package` transforma **uma** ordem não bloqueada
 de `advise` num pacote privado de código, reutilizando `gh-chat-package`,

@@ -249,8 +249,7 @@ Essas expressões são **convenções portáteis**, não comandos nativos de tod
 
 **v0.12.0 — Guardian + Checkpoint:** 305 testes Python 3.11 aprovados na [PR #22](https://github.com/americashowspy-create/hybrid-engine/pull/22), incluindo 18 testes específicos do novo recurso; smoke da CLI aprovado no [GitHub Actions](https://github.com/americashowspy-create/hybrid-engine/actions/runs/47970328631). Esse resultado valida o código da PR, não as proteções administrativas de cada repositório-alvo.
 
-
-A `main` pública da **v0.11.2** está no commit [`71b83204135fc2adde959149f20de2bcc98f141a`](https://github.com/americashowspy-create/hybrid-engine/commit/71b83204135fc2adde959149f20de2bcc98f141a).
+**v0.11.2 — cobertura rastreável:** integrada à `main` no commit [`71b83204135fc2adde959149f20de2bcc98f141a`](https://github.com/americashowspy-create/hybrid-engine/commit/71b83204135fc2adde959149f20de2bcc98f141a).
 
 - **287 testes Python aprovados** na PR [#20](https://github.com/americashowspy-create/hybrid-engine/pull/20), com CI e smoke da CLI bem-sucedidos no [GitHub Actions](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44286423222).
 - O **CI da própria `main`** também concluiu com sucesso após o merge, incluindo o smoke da CLI e a auditoria remota do repositório: [execução #44288317307](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44288317307).

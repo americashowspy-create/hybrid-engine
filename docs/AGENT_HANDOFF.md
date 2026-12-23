@@ -1,4 +1,4 @@
-# Hybrid Engine v0.5 — Trabalho assistido por IA
+# Trabalho assistido por IA (desde a v0.5)
 
 O objetivo é permitir ChatGPT, Claude, Cursor ou outro agente trabalhar
 sobre um repositório sem obrigar Codex.

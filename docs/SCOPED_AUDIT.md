@@ -1,4 +1,4 @@
-# Exact-file scoped audits — Hybrid Engine v0.6
+# Exact-file scoped audits (since v0.6)
 
 ## Motivation
 

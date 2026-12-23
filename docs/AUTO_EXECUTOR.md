@@ -1,4 +1,4 @@
-# Guarded auto-executor — v0.4
+# Guarded auto-executor (since v0.4)
 
 **This is a real, deliberately limited executor**, not an autonomous AI coder.
 

@@ -1,4 +1,4 @@
-# Universal agent executor — experimental v0.7
+# Universal agent executor (experimental, since v0.7)
 
 The Hybrid Engine can now drive **a trusted, locally installed agent of any
 provider** through a simple JSON-over-stdio adapter. ChatGPT with an authorized
