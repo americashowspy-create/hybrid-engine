@@ -1,6 +1,6 @@
-# Architecture — Hybrid Engine v0.15.0 (visão geral)
+# Architecture — Hybrid Engine v0.16.0 (visão geral)
 
-Este documento descreve as camadas arquiteturais originalmente implementadas. A evolução desde a v0.10 acrescentou `assess`, `advise`, `evidence-import`, `project-audit`, DB Guard, análise estrutural por partições, `workspace` com lotes de arquivos e `coverage_summary`. Na v0.11.2, `--strict-coverage` e `--include-file-manifest` ampliam a rastreabilidade de auditorias locais sem executar o projeto-alvo. A v0.14.0 acrescentou `env_guard` (arquivos `.env` expostos ao Git), a verificação de RLS nas migrações do Supabase, `suppressions` (exceções com justificativa em `.hybrid-ignore.json`) e `summary` (resumo legível em português ou inglês), além de `history`, `restore` e do `finish` em um passo no Guardian. A v0.15.0 acrescentou `quality` (uma leitura única e limitada do projeto, usada pelo saneamento e pelos indícios de rapidez), `archmap` (mapa da arquitetura), `health` (nota por área e histórico), `scaffold` (base de projeto novo) e o gate de credenciais no Guardian. Veja [README](../README.md), [Qualidade](QUALIDADE.md), [Projeto novo](PROJETO_NOVO.md), [Detecção](DETECCAO.md), [Assessment](ASSESSMENT.md) e [Project Audit](PROJECT_AUDIT.md).
+Este documento descreve as camadas arquiteturais originalmente implementadas. A evolução desde a v0.10 acrescentou `assess`, `advise`, `evidence-import`, `project-audit`, DB Guard, análise estrutural por partições, `workspace` com lotes de arquivos e `coverage_summary`. Na v0.11.2, `--strict-coverage` e `--include-file-manifest` ampliam a rastreabilidade de auditorias locais sem executar o projeto-alvo. A v0.14.0 acrescentou `env_guard` (arquivos `.env` expostos ao Git), a verificação de RLS nas migrações do Supabase, `suppressions` (exceções com justificativa em `.hybrid-ignore.json`) e `summary` (resumo legível em português ou inglês), além de `history`, `restore` e do `finish` em um passo no Guardian. A v0.15.0 acrescentou `quality` (uma leitura única e limitada do projeto, usada pelo saneamento e pelos indícios de rapidez), `archmap` (mapa da arquitetura), `health` (nota por área e histórico), `scaffold` (base de projeto novo) e o gate de credenciais no Guardian. A v0.16.0 acrescentou o comando `check`, ponto de entrada que reúne nota de saúde, prioridades e resumo do mapa sem criar outro analisador. Veja [README](../README.md), [Qualidade](QUALIDADE.md), [Projeto novo](PROJETO_NOVO.md), [Detecção](DETECCAO.md), [Assessment](ASSESSMENT.md) e [Project Audit](PROJECT_AUDIT.md).
 
 ## Layer model
 
@@ -43,7 +43,7 @@ manifests and, only with explicit opt-in, opens a draft PR through the GitHub
 adapter. No LLM API dependency, token in the chat, automatic merge, deploy or
 arbitrary shell execution is included.
 
-## Assessment e Advisor em desenvolvimento
+## Assessment e Advisor (desde a v0.10.0)
 
 `assessment` combina os scanners existentes com heurísticas arquiteturais.
 `source_io` centraliza leitura limitada de arquivos regulares por descritores.
@@ -52,7 +52,7 @@ independentes de fornecedor e reutiliza `core.FLOWS`/`GATES` (review/audit-fix).
 Não chama executores, modelos ou APIs. A vinculação a SHAs continua pertencendo
 ao fluxo existente de handoff, sem um segundo mecanismo de aplicação.
 
-## Evolução avançada da branch de desenvolvimento
+## Módulos de apoio do assessment (desde a v0.10.0)
 
 - `enumeration`: inventário iterativo e determinístico com orçamento global,
   compartilhado por assessment/audit/DB Guard; contagens e lacunas explícitas.

@@ -1,6 +1,6 @@
 # HYBRID AUTO — protocolo universal para agentes de IA
 
-Este fluxo foi introduzido na v0.9 e continua disponível na versão pública **0.11.2**. Para auditorias multidimensionais somente leitura, prefira [PROJECT_AUDIT.md](PROJECT_AUDIT.md). Para a CLI atual, veja o [README](../README.md).
+Este fluxo foi introduzido na v0.9 e continua disponível na versão pública **0.16.0**. Para auditorias multidimensionais somente leitura, prefira [PROJECT_AUDIT.md](PROJECT_AUDIT.md). Para a CLI atual, veja o [README](../README.md).
 
 [README](../README.md) · [Comece aqui](COMECE_AQUI.md) · [Comandos prontos](EXEMPLOS_DE_COMANDOS.md) · [Instruções do agente](../AGENTS.md)
 
@@ -58,7 +58,7 @@ Se houver bloqueio, informe a limitação e entregue diagnóstico/patch.
 
 - Projetos de finanças, credenciais, autenticação, autorização, migrações, controles físicos ou infraestrutura crítica exigem investigação somente leitura por padrão e aprovação específica para ações de risco.
 - Não executar código de origem desconhecida cegamente. Scripts de testes podem ter efeitos colaterais. Prefira ambientes isolados e revisão prévia.
-- Uma auditoria estática é heurística, **não um pentest**. A CLI limita auditorias amplas a 250 arquivos; pacotes usam até 20 arquivos exatos, com até 64 KiB por fonte.
+- Uma auditoria estática é heurística, **não um pentest**. A primeira leitura da CLI para em 250 arquivos; acima disso, `project-audit` e `check` continuam em lotes limitados, mas `assess` e `gh-audit` não. Pacotes usam até 20 arquivos exatos, com até 64 KiB por fonte.
 - Bundle privado não deve ser publicado em logs ou issues; SHA verifica integridade do conteúdo, não autentica a identidade de quem produziu o pacote.
 - Evite consumo de GitHub Actions desnecessário. Testes locais não usam minutos de Actions, mas sandboxes/servidores podem ter custos próprios.
 - **Nenhum merge, deploy, mudança de produção ou autorização implícita** é concedido por `HYBRID AUTO`.

@@ -128,7 +128,7 @@ Os comandos `hybrid init`, `hybrid inspect` e `hybrid run` continuam disponívei
 
 A CLI cria planos e relatórios, mas **não gera patches de IA por si só**. Para a auditoria remota, configure um `GH_TOKEN` de escopo mínimo **somente no seu ambiente local** e consulte [o guia GitHub](GITHUB_ADAPTER.md). Não envie tokens por mensagem.
 
-Para passar fontes auditadas a um agente local, use `hybrid gh-chat-package` e `hybrid gh-execute --bundle`, descritos no [README](../README.md) e no [protocolo universal v0.9](AGENT_AUTO.md).
+Para passar fontes auditadas a um agente local, use `hybrid gh-chat-package` e `hybrid gh-execute --bundle`, descritos no [README](../README.md) e no [protocolo universal](AGENT_AUTO.md).
 
 ## 6. E se meus minutos do GitHub Actions acabaram?
 

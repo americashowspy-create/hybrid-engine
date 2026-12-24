@@ -159,7 +159,18 @@ TEXT = {
         "title": "# Auditoria do projeto — resumo",
         "state": "## Situação",
         "result": {"REVIEW_REQUIRED": "há itens para revisar", "NO_FINDINGS": "nenhum item encontrado pelas regras atuais",
-                   "INCOMPLETE": "análise incompleta — veja a cobertura"},
+                   "INCOMPLETE": "análise incompleta — veja a cobertura",
+                   "NO_CODE": "nenhum código encontrado para analisar",
+                   "LIMITED": "nenhum item encontrado, mas a maior parte do código foi lida só parcialmente"},
+        "limited": "Leitura parcial: **{names}** — só credenciais e poucos padrões gerais são procurados nessas linguagens",
+        "unscored": {
+            "NO_CODE_FOUND": "**Sem nota:** nenhum código foi encontrado nesta pasta. Confira se o caminho é o do projeto.",
+            "MOSTLY_UNSUPPORTED_LANGUAGES": "**Sem nota:** a maior parte do código está em linguagens que esta ferramenta lê "
+                                            "só parcialmente. Uma nota daria uma impressão falsa de segurança."},
+        "none_first_limited": "Nenhum item crítico ou alto encontrado **na parte que foi lida**. Isso não é um atestado de segurança.",
+        "next_no_code": "Repita o comando com a pasta onde está o código: `hybrid check PASTA`.",
+        "next_limited": "Peça a um agente ou a uma pessoa a revisão do código nas linguagens de leitura parcial, "
+                        "ou use a ferramenta de análise própria dessas linguagens.",
         "result_label": "Resultado", "files": "Arquivos analisados", "of": "de", "eligible": "elegíveis",
         "coverage": "Cobertura", "complete": "completa dentro dos limites", "incomplete": "incompleta",
         "tests": "Testes do projeto: **não executados**", "changes": "Alterações feitas no projeto: **nenhuma**",
@@ -200,7 +211,18 @@ TEXT = {
         "title": "# Project audit — summary",
         "state": "## Status",
         "result": {"REVIEW_REQUIRED": "items need review", "NO_FINDINGS": "no items found by the current rules",
-                   "INCOMPLETE": "incomplete analysis — see coverage"},
+                   "INCOMPLETE": "incomplete analysis — see coverage",
+                   "NO_CODE": "no code found to analyze",
+                   "LIMITED": "no items found, but most of the code was only partially read"},
+        "limited": "Partial reading: **{names}** — only credentials and a few general patterns are searched in these languages",
+        "unscored": {
+            "NO_CODE_FOUND": "**No score:** no code was found in this folder. Check that the path is the project's.",
+            "MOSTLY_UNSUPPORTED_LANGUAGES": "**No score:** most of the code is in languages this tool reads only partially. "
+                                            "A score would give a false impression of safety."},
+        "none_first_limited": "No critical or high item found **in the part that was read**. This is not a security certification.",
+        "next_no_code": "Repeat the command with the folder that holds the code: `hybrid check FOLDER`.",
+        "next_limited": "Have an agent or a person review the code in the partially read languages, "
+                        "or use an analysis tool made for them.",
         "result_label": "Result", "files": "Files analyzed", "of": "of", "eligible": "eligible",
         "coverage": "Coverage", "complete": "complete within bounds", "incomplete": "incomplete",
         "tests": "Project tests: **not run**", "changes": "Changes made to the project: **none**",
@@ -315,6 +337,8 @@ def _section(lines: list[str], groups: list[dict], t: dict, lang: str, *, compac
 
 
 def health_markdown(health: dict, t: dict, change: dict | None = None) -> list[str]:
+    if health["unscored_reason"]:
+        return [t["health"], "", t["unscored"][health["unscored_reason"]], ""]
     lines = [t["health"], "",
              f"**{t['health_overall']}: {health['overall']} ({health['grade']})**"
              + (f" — {t['health_provisional']}" if health["provisional"] else ""), ""]
@@ -346,6 +370,10 @@ def project_audit_markdown(report: dict, lang: str = "pt", change: dict | None =
     summary = report["coverage_summary"]
     effective = summary["effective_status"]
     status = "INCOMPLETE" if effective == "INCOMPLETE" else ("REVIEW_REQUIRED" if findings else "NO_FINDINGS")
+    limited = report["assessment"]["coverage"]["languages"]["limited"]
+    unscored = report.get("health", {}).get("unscored_reason")
+    if status == "NO_FINDINGS" and unscored:
+        status = "NO_CODE" if unscored == "NO_CODE_FOUND" else "LIMITED"
     counts = {name: sum(1 for item in findings if item["severity"] == name) for name in SEVERITY_ORDER}
     first = [g for g in groups if g["severity"] in ("critical", "high")]
     later = [g for g in groups if g["severity"] == "medium"]
@@ -355,6 +383,7 @@ def project_audit_markdown(report: dict, lang: str = "pt", change: dict | None =
         f"- {t['result_label']}: **{t['result'][status]}**",
         f"- {t['files']}: **{summary['assigned_files']}** {t['of']} {summary['eligible_files']} {t['eligible']}",
         f"- {t['coverage']}: **{t['complete'] if effective == 'BOUNDED_COMPLETE' else t['incomplete']}** (`{effective}`)",
+        *([f"- {t['limited'].format(names=', '.join(f'{name} ({n})' for name, n in limited.items()))}"] if limited else []),
         f"- {t['counts']}: " + ", ".join(f"{counts[name]} {t['severity'][name]}" for name in SEVERITY_ORDER),
         f"- {t['tests']}", f"- {t['changes']}", "",
     ]
@@ -364,7 +393,7 @@ def project_audit_markdown(report: dict, lang: str = "pt", change: dict | None =
     if first:
         _section(lines, first, t, lang, compact=False)
     else:
-        lines.extend([t["none_first"], ""])
+        lines.extend([t["none_first_limited" if limited else "none_first"], ""])
     if later:
         lines.extend([t["later"], ""])
         _section(lines, later, t, lang, compact=False)
@@ -390,7 +419,13 @@ def project_audit_markdown(report: dict, lang: str = "pt", change: dict | None =
         if state.get("invalid_entries"):
             lines.append("- " + t["invalid"].format(n=state["invalid_entries"]))
         lines.append("")
+    if first or later:
+        next_step = t["next_text"]
+    elif unscored:
+        next_step = t["next_no_code" if unscored == "NO_CODE_FOUND" else "next_limited"]
+    else:
+        next_step = t["next_clean"]
     lines.extend([t["limits"], ""])
     lines.extend("- " + item for item in t["limit_items"])
-    lines.extend(["", t["next"], "", t["next_text"] if first or later else t["next_clean"]])
+    lines.extend(["", t["next"], "", next_step])
     return "\n".join(lines) + "\n"

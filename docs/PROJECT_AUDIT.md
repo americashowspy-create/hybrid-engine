@@ -52,13 +52,13 @@ python3 -m hybrid_engine db-audit --target /caminho/do/projeto
 
 ### Auditoria de projetos grandes (desde v0.11.1)
 
-A entrada `project-audit` mantém a saída v0.11 para projetos pequenos. Quando a análise original é truncada pelo limite de arquivos, a ferramenta reenumera a árvore e examina automaticamente os arquivos elegíveis em lotes de até **250 caminhos exatos**, com máximo de **16 lotes**. Os arquivos não são copiados; cada lote usa a **mesma raiz canônica** do projeto. Nenhum teste ou script do projeto é executado.
+Em projetos pequenos, `project-audit` faz uma única leitura, sem a seção `workspace`. Quando a análise original é truncada pelo limite de arquivos, a ferramenta reenumera a árvore e examina automaticamente os arquivos elegíveis em lotes de até **250 caminhos exatos**, com máximo de **16 lotes**. Os arquivos não são copiados; cada lote usa a **mesma raiz canônica** do projeto. Nenhum teste ou script do projeto é executado.
 
 O JSON mantém `assessment` e `advisor` originais (inclusive `INCOMPLETE`/`BLOCKED` quando aplicável), e acrescenta `workspace` com `coverage`, `partitions`, `findings`, `work_orders` e `execution`. O valor `workspace.coverage.status=BOUNDED_COMPLETE` significa somente que **os arquivos elegíveis enumerados foram analisados individualmente nos lotes**, sem falhas registradas. Não comprova ciclos/imports **entre lotes**, políticas implantadas, desempenho real, segurança de produção ou testes. Qualquer arquivo elegível não examinado, limite/erro ou perda de evidência deixa `workspace` como `INCOMPLETE`. Não confunda o status do `workspace` com o status da primeira leitura.
 
 A CLI informa `workspace_coverage`, `partitions`, `eligible_files` e `workspace_findings` no resumo quando existe auditoria por lotes. Para reproduzir o comportamento anterior, use `--no-auto-scope`. O comando `assess` isolado mantém o teto de 250 arquivos.
 
-### Cobertura estrita e manifesto privado (v0.11.2)
+### Cobertura estrita e manifesto privado (desde a v0.11.2)
 
 O JSON do `project-audit` inclui `coverage_summary` tanto em projetos pequenos
 quanto em projetos grandes. Campos: `enumerated_regular_files` (todos os
