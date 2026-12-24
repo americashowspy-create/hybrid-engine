@@ -15,6 +15,27 @@
   segurança por linha do JavaScript.
 - Projeto sem código conta "Testes" como "não se aplica", em vez de 100.
 
+### Importação de relatórios (`evidence-import`)
+
+- **Relatório real do Semgrep importa sem ajuste manual.** O SARIF do Semgrep 1.190.0 era
+  recusado. Passam a ser aceitos: `uriBaseId` `%SRCROOT%` (lido como relativo à raiz do
+  projeto), nome de ferramenta com espaço (`Semgrep OSS` vira `Semgrep-OSS`), versão em
+  `semanticVersion` e identificador de regra de até 200 caracteres (antes, 100).
+- **Severidade correta:** resultado sem `level` herda o nível da regra descrita em
+  `tool.driver.rules`. Antes, todo achado importado assim saía como médio.
+- **Supressão não é aceita:** um achado silenciado no código fazia o relatório inteiro ser
+  recusado. Agora ele entra como os demais (`NEEDS_VALIDATION`) e fica listado em
+  `evidence_bridge.sarif_suppressions`. A justificativa escrita não é lida.
+- **Travas mantidas:** o caminho continua relativo e exato; outras bases, índice de
+  artefato e mais de um local por resultado continuam recusados; o nome da ferramenta não
+  vira texto livre; todo achado importado continua `suspected`, com o Advisor em `BLOCKED`.
+- Caminho absoluto no relatório é recusado com a orientação de rodar a ferramenta na raiz
+  do projeto, sem repetir o caminho na mensagem.
+- Conferido só com o Semgrep 1.190.0, com regras locais e sem rede. Outras ferramentas,
+  pacotes de regras do registro, relatórios grandes e Windows **não foram testados**. Um
+  relatório real não declara escopo, então a importação dele continua `INCOMPLETE`.
+  Detalhes em `docs/ASSESSMENT.md`.
+
 ### Terminal
 
 - `hybrid check PASTA` funciona sem `--target`, que continua aceito. Vale para todos os
