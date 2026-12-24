@@ -41,7 +41,7 @@ Trigger words `HYBRID AUTO`, `AUDIT`, `AUDIT-FIX`, `DEBUG`, `BUILD`, `REVIEW` an
 - **Hygiene.** "Unreferenced" is not "unused". Before proposing a removal, search for dynamic use (routing tables, run-time file names, database-stored paths, external callers) and say what you checked. Remove nothing during an audit.
 - **Performance.** Findings are opportunities to measure. Do not say a page or query is slow, or promise a gain, without a measurement the user can see.
 - **Map.** `hybrid map` shows modules, dependencies and where interface files access data. Direct data access from the interface is normal in some stacks: present it as a boundary to review, not a defect.
-- **Health score.** It restates one audit's findings from 0 to 100 per area. Use it only to compare the same project over time. Never call it a certification, never compare two projects with it, and say when it is `provisional`. `--history PATH` must point outside the target.
+- **Health score.** It restates one audit's findings from 0 to 100 per area. Use it only to compare the same project over time. Never call it a certification, never compare two projects with it, and say when it is `provisional`. `overall` is `null` when the folder has no code or most of it is in a partially read language (`unscored_reason`): say so and review that code yourself, never present it as clean. `--history PATH` must point outside the target.
 
 Rule lists and thresholds: [docs/DETECCAO.md](docs/DETECCAO.md) and [docs/QUALIDADE.md](docs/QUALIDADE.md).
 

@@ -52,7 +52,8 @@ class NewProjectTests(unittest.TestCase):
         (self.root / ".env").write_text("TOKEN=" + FILL + "\n")
         report = project_audit(self.root)
         self.assertEqual(report["assessment"]["findings"], [])
-        self.assertEqual(report["health"]["overall"], 100)
+        self.assertIsNone(report["health"]["overall"])  # No application code yet: nothing to score.
+        self.assertEqual(report["health"]["unscored_reason"], "NO_CODE_FOUND")
         git(self.root, "config", "user.email", "t@example.invalid")
         git(self.root, "config", "user.name", "T")
         git(self.root, "add", "-A")

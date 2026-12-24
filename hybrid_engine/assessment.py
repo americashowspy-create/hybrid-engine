@@ -5,7 +5,7 @@ import hashlib
 import html
 from pathlib import Path
 
-from .audit import LOCKFILES, SCANNABLE, SKIP_DIRS, scan
+from .audit import LOCKFILES, SCANNABLE, SKIP_DIRS, language_coverage, scan
 from .db_guard import scan_database, scan_rls_coverage
 from .env_guard import scan_env_exposure
 from .archmap import build_map
@@ -442,6 +442,7 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
             "db_findings_truncated": database["findings_truncated"],
             "env_exposure": {k: v for k, v in env_exposure.items() if k != "findings"},
             "rls_coverage": {k: v for k, v in rls_coverage.items() if k != "findings"},
+            "languages": language_coverage(tree.files),
             "quality": {k: v for k, v in quality.items() if k not in ("findings", "limitations")},
         },
         "database_signals": database["database_signals"], "structure": structure, "packages": packages,

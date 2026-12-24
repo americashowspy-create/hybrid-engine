@@ -13,7 +13,17 @@ SKIP_DIRS = {
     ".git", ".hg", ".svn", ".venv", "venv", "node_modules", "dist", "build",
     ".next", ".nuxt", ".hybrid", ".hybrid-guardian", "__pycache__", ".pytest_cache", ".turbo", "coverage", ".cache", "vendor", "target"
 }
-SCANNABLE = {".py", ".js", ".jsx", ".ts", ".tsx", ".json", ".yml", ".yaml", ".env", ".sh", ".sql", ".go", ".rs"}
+# Languages read only for credentials and the few cross-language patterns: no
+# structure, hygiene, performance or language-specific security rule covers them.
+LIMITED_LANGUAGES = {
+    ".php": "PHP", ".rb": "Ruby", ".java": "Java", ".kt": "Kotlin", ".kts": "Kotlin", ".cs": "C#",
+    ".dart": "Dart", ".swift": "Swift", ".go": "Go", ".rs": "Rust", ".c": "C/C++", ".h": "C/C++",
+    ".cc": "C/C++", ".cpp": "C/C++", ".hpp": "C/C++", ".scala": "Scala", ".ex": "Elixir", ".exs": "Elixir",
+}
+CODE_JS = frozenset({".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte", ".astro"})
+CODE_PY = frozenset({".py"})
+CODE_ANY = CODE_JS | CODE_PY | frozenset(LIMITED_LANGUAGES) | {".sh", ".yml", ".yaml"}
+SCANNABLE = CODE_ANY | {".json", ".env", ".sql"}
 EXTRA_NAMES = {".env", ".env.local", ".env.production", "Dockerfile"}
 MAX_BYTES = 256 * 1024
 MAX_FILES = 3000
@@ -24,9 +34,6 @@ LOCKFILES = frozenset({"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", 
                        "Gemfile.lock", "go.sum"})
 MAX_LINE_CHARS = 2000
 
-CODE_JS = frozenset({".js", ".jsx", ".ts", ".tsx"})
-CODE_PY = frozenset({".py"})
-CODE_ANY = frozenset({".py", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs", ".sh", ".yml", ".yaml"})
 PLACEHOLDER = re.compile(
     r"(?i)(?:example|exemplo|placeholder|changeme|change[-_]me|your[-_a-z]*|seu[-_a-z]*|sua[-_a-z]*|"
     r"dummy|sample|xxxx|\*\*\*|<[^>]*>|\$\{|\{\{|%s|process\.env|os\.environ|import\.meta)")
@@ -119,6 +126,21 @@ MESSAGES = {
     "CORS_WILDCARD": "Wildcard CORS origin observed; verify that no credentialed or private endpoint uses it.",
 }
 DEFAULT_MESSAGE = "Potential issue: review this location; original value intentionally omitted."
+
+
+def language_coverage(files: list[str]) -> dict:
+    """Count code files covered by the full rule set and those read only for credentials."""
+    analyzed = 0
+    limited: dict[str, int] = {}
+    for relative in files:
+        suffix = Path(relative).suffix.lower()
+        if suffix in LIMITED_LANGUAGES:
+            name = LIMITED_LANGUAGES[suffix]
+            limited[name] = limited.get(name, 0) + 1
+        elif suffix in CODE_JS or suffix in CODE_PY or suffix == ".sql":
+            analyzed += 1
+    return {"analyzed_files": analyzed,
+            "limited": dict(sorted(limited.items(), key=lambda item: (-item[1], item[0])))}
 
 
 def detect_stack(root: Path) -> list[str]:

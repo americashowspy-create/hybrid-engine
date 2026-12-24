@@ -1,5 +1,30 @@
 # Changelog
 
+## [Não lançado] — Nota confiável e terminal mais amigável
+
+### Nota e leitura
+
+- **Sem nota quando a leitura não sustenta uma nota.** Pasta sem código, ou projeto com a
+  maior parte do código em linguagem de leitura parcial, deixa de receber nota alta: o
+  resumo mostra "Sem nota" e o motivo. No JSON, `health.overall` e as notas por área ficam
+  `null`, e `health.unscored_reason` traz `NO_CODE_FOUND` ou `MOSTLY_UNSUPPORTED_LANGUAGES`.
+- **Credenciais em mais arquivos:** PHP, Ruby, Java, Kotlin, C#, Dart, Swift, C/C++, Scala
+  e Elixir passam a ser lidos em busca de credenciais. O resumo avisa que essa leitura é
+  parcial, também para Go e Rust. `coverage.languages` traz a contagem.
+- **Vue, Svelte, Astro, `.mjs`, `.cjs`, `.mts` e `.cts`** passam pelas mesmas regras de
+  segurança por linha do JavaScript.
+- Projeto sem código conta "Testes" como "não se aplica", em vez de 100.
+
+### Terminal
+
+- `hybrid check PASTA` funciona sem `--target`, que continua aceito. Vale para todos os
+  comandos que leem uma pasta local.
+- `hybrid` sozinho mostra por onde começar, com código de saída 0 (antes, erro 2).
+- Mensagens claras para pasta inexistente, arquivo, link do GitHub e comando digitado errado.
+- `hybrid --help` agrupa os comandos por uso.
+- `hybrid new` mostra um texto legível no terminal. Com a saída redirecionada continua em
+  JSON; `--format text|json` escolhe.
+
 ## [0.16.0] — Simplificação: um comando de entrada, menos regras, menos ruído
 
 Nenhuma regra de detecção foi removida e o JSON não mudou de formato.

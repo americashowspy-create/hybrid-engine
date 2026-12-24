@@ -74,6 +74,15 @@ O arquivo `.env` **nunca é aberto**. A verificação lê apenas o índice do Gi
 
 Cada regra tem orientação própria no Advisor (`advise` e `project-audit`).
 
+### Linguagens e leitura parcial
+
+| Leitura | Arquivos |
+| --- | --- |
+| Regras completas | Python, JavaScript, TypeScript, Vue, Svelte, Astro e SQL |
+| **Parcial**: credenciais e poucos padrões gerais (TLS desligado, CORS aberto) | PHP, Ruby, Java, Kotlin, C#, Dart, Swift, Go, Rust, C/C++, Scala e Elixir |
+
+Em Vue, Svelte e Astro, as verificações de tamanho, ciclos e acoplamento ainda não se aplicam. O resumo informa quantos arquivos tiveram leitura parcial, e `coverage.languages` traz a contagem no JSON. Outras linguagens não são lidas nem contadas.
+
 ## 3. Marcar um falso positivo
 
 Crie `.hybrid-ignore.json` na raiz do projeto auditado:
