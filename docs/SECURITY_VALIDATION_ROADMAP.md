@@ -1,6 +1,6 @@
 # Security Validation + Pentest Gate — roadmap
 
-> **Status at v0.16.0 (reviewed 2026-12-23): Phase A shipped in v0.10.0; Phases B, C and D are not implemented.** This page records the architecture and admission gates for the remaining phases. It does not enable scanners, install skills, authorize active tests, or modify the current `hybrid assess` behavior. Follow [Issue #14](https://github.com/americashowspy-create/hybrid-engine/issues/14) for scope and acceptance criteria.
+> **Status at v0.16.0 (reviewed 2026-12-23, Phase A gap re-checked 2026-12-24): Phase A shipped in v0.10.0; Phases B, C and D are proposals and are not implemented.** This page records the architecture and admission gates for the remaining phases. It does not enable scanners, install skills, authorize active tests, or modify the current `hybrid assess` behavior. Follow [Issue #14](https://github.com/americashowspy-create/hybrid-engine/issues/14) for scope and acceptance criteria.
 
 ## Why this belongs in Hybrid Engine
 
@@ -21,14 +21,37 @@ The future security layer should **validate risk evidence**, then hand confirmed
 
 Version numbers and delivery dates for the remaining phases are intentionally unset.
 
+### When a remaining phase may start
+
+Phases B, C and D are **proposals, not scheduled work**. Merging this page starts none of them. A phase starts only when all of these hold:
+
+1. **A real need is named.** The owner points to a concrete project and a question the read-only audit cannot answer. Nothing is built in anticipation of a use.
+2. **The step before it works on real input.** Phase B waits for the Phase A gap below to be closed; C waits for B, and D for C.
+3. **The owner authorizes that phase by name**, as a task of its own with its own draft PR. Approving this page, or an earlier phase, does not authorize the next one.
+4. **It stays optional.** `hybrid check` remains the single entry point and gains no mandatory step, dependency, credential or rule. A user who never asks for security validation should not notice that a phase exists.
+
+Until then, the command names under "Proposed opt-in command semantics" are placeholders: do not implement them, do not add them to `AGENTS.md`, the README or the CLI help, and do not present them to a user as available. Leaving B, C and D unbuilt is an acceptable outcome of this roadmap.
+
 ### Known gap in Phase A and next step
 
-On 2026-12-23, `evidence-import` at v0.16.0 **rejected** an unmodified SARIF report produced by Semgrep 1.190.0 from a one-file sample:
+On 2026-12-23, `evidence-import` at v0.16.0 **rejected** an unmodified SARIF report produced by Semgrep 1.190.0 from a one-file sample. The test was repeated on 2026-12-24 against `main` at `7f1e108`, with fresh reports from the same Semgrep version (one local rule, run offline on throwaway sample files). What was observed:
 
-- `uriBaseId` (`%SRCROOT%`) in the file location is outside the supported subset;
-- with that field removed, the tool name `Semgrep OSS` is still refused because it contains a space.
+| Real report | Result |
+| --- | --- |
+| As produced | Refused: `uriBaseId` (`%SRCROOT%`) in the file location is outside the supported subset |
+| `uriBaseId` removed by hand | Refused: the tool name `Semgrep OSS` contains a space |
+| Tool name also changed by hand | Imported. The finding stays `suspected` / `NEEDS_VALIDATION` and `advise` returns `BLOCKED` |
+| Same two changes, one finding silenced in source (`# nosemgrep`) | Whole report refused: SARIF `suppressions` are outside the supported subset |
+| Same two changes, file path containing spaces | Imported |
 
-With both changed by hand, the report was imported. Reports from other tools were not tested. **Next increment:** accept these forms safely, with regression fixtures based on real tool output, before adding any Phase B adapter.
+Two details of the successful import also need a decision:
+
+- the tool version is recorded as `unknown`, because Semgrep writes it as `semanticVersion` and only `version` is read;
+- coverage is `INCOMPLETE`, because a real report declares no Hybrid scope. That default is deliberate, but it means every real report imports as incomplete until the scope can be supplied some other way.
+
+Only Semgrep was tried. Reports from other tools, and large reports, are `NOT_TESTED`.
+
+**Next increment:** make these forms importable, with regression fixtures built from real tool output on synthetic sample code, before adding any Phase B adapter. Keep the boundaries that exist for a reason: a location stays an exact relative file inside the project (no absolute path, `..` or URI scheme), and a tool name is normalized to the existing identifier alphabet instead of opening that field to free text.
 
 ## Tool fit: adapters, not bundled dependencies
 
@@ -49,7 +72,7 @@ Do not vendor these projects into the Hybrid Engine core. Do not make the base P
 - `HYBRID PENTEST`: **always explicitly invoked**, invokes a constrained external executor after authorization and staging validation.
 - `HYBRID AUTO` and `hybrid assess` must **never** enable pentest or access live production automatically.
 
-These are protocol proposals, not commands available in the current CLI.
+These are protocol proposals, not commands available in the current CLI. The names are placeholders until a phase is admitted under "When a remaining phase may start".
 
 ## Shared evidence contract
 
@@ -88,4 +111,4 @@ A tool's claim of "validated" is not itself enough for `CONFIRMED_IN_STAGING`: r
 
 No mandatory skill installation; no direct cloud scanning; no automatic tests of URLs; no exploitation of live services; no production migrations, secret access, auto-remediation, or unreviewed PR merging.
 
-**Decision:** Keep a **defense-in-depth, adapter-based security-validation architecture**. The offline evidence bridge came first and exists; the next increment is making it accept real tool reports, not integrating an active pentesting agent.
+**Decision:** Keep a **defense-in-depth, adapter-based security-validation architecture**. The offline evidence bridge came first and exists; the next increment is making it accept real tool reports, not integrating an active pentesting agent. Phases B, C and D stay proposals until the conditions in "When a remaining phase may start" are met.
