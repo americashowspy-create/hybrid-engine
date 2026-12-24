@@ -168,7 +168,9 @@ podem expandir sem limite na saída. Os mesmos controles de leitura/parser do
 Advisor são reutilizados.
 Rejeita formatos malformados, caminhos externos e scope incompatível. Não baixa
 artefatos, resolve referências externas, interpreta instruções ou executa comandos.
-Fixtures são exclusivamente sintéticos e não exigem conta, scanner ou chave.
+Os testes não exigem conta, scanner ou chave. Dois fixtures são sintéticos; outros
+dois são a saída real do Semgrep 1.190.0 sobre código de exemplo sintético
+(`tests/fixtures/evidence/semgrep-1.190.0/`, com a receita de como foram gerados).
 
 Contrato nativo `kind=external_evidence`, `schema_version=1`:
 
@@ -203,14 +205,59 @@ redigir parcialmente um texto arbitrário. Identificadores/caminhos com padrões
 reconhecíveis de credencial são rejeitados. Isso reduz vazamento, mas não detecta
 todo segredo inventado em metadados: revise relatórios antes de compartilhá-los.
 
-SARIF: somente 2.1.0, tool.driver.name/version, results com ruleId/level e uma
-physicalLocation por resultado, URI relativa literal e startLine positivo.
-Níveis error/warning/note/none mapeiam high/medium/low/low. Propriedades opcionais
+SARIF: somente 2.1.0, results com ruleId e uma physicalLocation por resultado,
+URI relativa literal e startLine positivo. As formas abaixo são as que uma
+ferramenta real escreve; foram conferidas com o Semgrep 1.190.0 em 24/12/2026.
+
+- **Nome da ferramenta** (`tool.driver.name`): palavras separadas por um espaço
+  simples são unidas com hífen (`Semgrep OSS` vira `Semgrep-OSS`). O campo continua
+  no alfabeto de identificadores; não vira texto livre. No contrato nativo o nome
+  continua sem espaço.
+- **Versão:** `tool.driver.version`; se ausente, `semanticVersion`; senão `unknown`.
+- **Nível:** `result.level`; se ausente, o `defaultConfiguration.level` da regra de
+  mesmo id em `tool.driver.rules`; senão `warning`. Os níveis
+  error/warning/note/none mapeiam high/medium/low/low. Duas descrições da mesma
+  regra com níveis diferentes contam pelo mais grave.
+- **`uriBaseId`:** somente `%SRCROOT%`, lido como "relativo à raiz do projeto". O
+  local que o relatório declara para essa base não é lido. O caminho continua tendo
+  de ser relativo e exato.
+- **Identificador de regra:** até 200 caracteres. Ferramentas prefixam a regra com o
+  caminho do arquivo de regras, e o limite antigo de 100 recusava relatórios reais.
+- **`suppressions`:** a supressão não é aceita. O resultado silenciado é importado
+  como NEEDS_VALIDATION, igual aos demais, e listado em
+  `evidence_bridge.sarif_suppressions` (`results`, `finding_ids` e
+  `handling: NOT_ACCEPTED`). A justificativa escrita não é lida.
+
+Propriedades opcionais
 run.properties.hybrid_scope/hybrid_code_sha/hybrid_environment/hybrid_repository e
 result.properties.hybrid_rule têm o mesmo contrato nativo. Sem escopo exato ou
-invocations.executionSuccessful=true declarados, cobertura fica INCOMPLETE.
-URIs absolutas/remotas, uriBaseId, artifact index, múltiplas locations e suppressions
-não são suportados; use o contrato nativo para preservar claims de falso positivo.
+invocations.executionSuccessful=true declarados, cobertura fica INCOMPLETE. Um
+relatório real não declara escopo; por isso a importação dele sai sempre INCOMPLETE.
+URIs absolutas/remotas, outros `uriBaseId`, artifact index e múltiplas locations
+não são suportados. Para declarar um falso positivo revisado, use o contrato nativo.
+
+### Importar um relatório do Semgrep
+
+O Hybrid não instala nem executa o Semgrep. Rode-o **na raiz do projeto**, com alvo
+relativo, e grave o relatório fora do projeto:
+
+~~~bash
+semgrep scan --config CAMINHO_DAS_REGRAS --sarif --output /tmp/semgrep.sarif .
+python3 -m hybrid_engine evidence-import --report /tmp/semgrep.sarif --format markdown
+~~~
+
+- Os caminhos do relatório são relativos à pasta em que o Semgrep rodou. Rodando de
+  outra pasta, eles saem diferentes dos do projeto, sem aviso. Com alvo absoluto, o
+  Semgrep grava caminho absoluto, e a importação recusa.
+- Todo achado entra como `suspected` / NEEDS_VALIDATION, e o `advise` devolve
+  `BLOCKED` até uma revisão independente. O JSON traz a regra da ferramenta em
+  `provenance[].external_rule`; o resumo em Markdown não a mostra.
+- Conferido com saída real e sem alteração do Semgrep 1.190.0, com regras locais e
+  sem rede: severidades ERROR/WARNING/INFO e CRITICAL/HIGH/MEDIUM/LOW, arquivos
+  Python e TypeScript, caminho com espaço e com acento, regra de taint, arquivo
+  com erro de sintaxe, achado silenciado no código e varredura sem achados.
+- **Não testado:** pacotes de regras do registro do Semgrep, relatórios grandes,
+  Semgrep no Windows e qualquer outra ferramenta.
 
 Saída consolidada reutiliza assessment v1; Advisor aceita proveniência estruturada
 e bloqueia a execução até revisão independente. Não implementa adaptadores de

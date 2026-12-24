@@ -121,7 +121,7 @@ Regras de segurança do próprio mecanismo:
 
 ## 4. O que continua fora do alcance
 
-- **Bibliotecas vulneráveis ou desatualizadas** não são verificadas. Use a ferramenta do seu ecossistema (`npm audit`, `pip-audit`, `osv-scanner`) e, se ela gerar SARIF 2.1.0, importe com `hybrid evidence-import`. O Hybrid aceita um subconjunto restrito de SARIF; a compatibilidade com cada ferramenta externa **não foi verificada** nesta versão.
+- **Bibliotecas vulneráveis ou desatualizadas** não são verificadas. Use a ferramenta do seu ecossistema (`npm audit`, `pip-audit`, `osv-scanner`) e, se ela gerar SARIF 2.1.0, importe com `hybrid evidence-import`. O Hybrid aceita um subconjunto restrito de SARIF. A importação foi conferida com relatórios reais do Semgrep 1.190.0 ([como importar](ASSESSMENT.md#importar-um-relatório-do-semgrep)); a compatibilidade com as ferramentas citadas aqui e com qualquer outra **não foi verificada**.
 - **Chaves dentro de `.env`** não são lidas. O alerta é sobre o arquivo estar exposto ao Git.
 - **Histórico do Git** não é analisado: uma chave removida do código pode continuar em commits antigos.
 - **Estado real do banco**, permissões efetivas, backups e desempenho exigem verificação autorizada no ambiente.

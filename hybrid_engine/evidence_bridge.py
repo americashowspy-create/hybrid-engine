@@ -15,6 +15,12 @@ CLAIMS = {'SUSPECTED', 'NEEDS_VALIDATION', 'CONFIRMED_IN_ISOLATION',
           'CONFIRMED_IN_STAGING', 'FALSE_POSITIVE_REVIEWED', 'NOT_TESTED'}
 ENVIRONMENTS = {'offline', 'fixture', 'staging', 'production', 'unknown'}
 SECRET_METADATA = re.compile(r'sb_secret_|gh[pousr]_|AKIA[0-9A-Z]{16}|private.?key|bearer\s|eyJ[A-Za-z0-9_-]+\.', re.I)
+# Scanners prefix a rule with the path of its rule file, so real identifiers pass 100 characters.
+RULE_ID_LIMIT = 200
+# The conventional "root of the scanned source" marker. Any other base is refused.
+SOURCE_ROOT_BASE_IDS = frozenset({'%SRCROOT%'})
+SARIF_SEVERITY = {'error': 'high', 'warning': 'medium', 'note': 'low', 'none': 'low'}
+SARIF_LEVEL_ORDER = ('error', 'warning', 'note', 'none')
 
 
 def _identifier(value, limit=100):
@@ -22,6 +28,41 @@ def _identifier(value, limit=100):
             or SECRET_METADATA.search(value)):
         raise ValueError('Invalid or sensitive evidence identifier')
     return value
+
+
+def _sarif_tool_name(value):
+    """SARIF names a tool for display ("Semgrep OSS"); join its words into one identifier.
+
+    Only single ASCII spaces between identifier words are accepted, and each becomes a
+    hyphen. The field is never opened to free text, and the secret check runs on the
+    name as written, because joining removes the whitespace some patterns rely on.
+    """
+    if (not isinstance(value, str) or len(value) > 100 or SECRET_METADATA.search(value)
+            or not re.fullmatch(r'[A-Za-z0-9_./+@-]+(?: [A-Za-z0-9_./+@-]+)*', value)):
+        raise ValueError('Invalid or sensitive evidence identifier')
+    return value.replace(' ', '-')
+
+
+def _sarif_rule_levels(driver):
+    """Default level by rule id: a SARIF result without `level` takes its rule's default."""
+    rules = driver.get('rules', [])
+    if not isinstance(rules, list):
+        raise ValueError('Invalid SARIF rules')
+    levels = {}
+    for rule in rules:
+        level = rule.get('defaultConfiguration', {}).get('level')
+        if level is None:
+            continue
+        if level not in SARIF_SEVERITY:
+            raise ValueError('Invalid SARIF level')
+        identifier = rule.get('id')
+        if not isinstance(identifier, str):
+            continue
+        known = levels.get(identifier)
+        # Two descriptions of one id are ambiguous: keep the more severe, never understate.
+        if known is None or SARIF_LEVEL_ORDER.index(level) < SARIF_LEVEL_ORDER.index(known):
+            levels[identifier] = level
+    return levels
 
 
 def _sha(value):
@@ -71,7 +112,7 @@ def clean_provenance(items):
         if code_sha is None and partition is None:
             raise ValueError('Missing snapshot partition for unknown source SHA')
         cleaned.append({'tool': _identifier(item.get('tool')), 'version': _identifier(item.get('version')),
-                        'external_rule': _identifier(item.get('external_rule', 'unknown')),
+                        'external_rule': _identifier(item.get('external_rule', 'unknown'), RULE_ID_LIMIT),
                         'report_sha256': digest, 'claimed_code_sha': code_sha,
                         'repository': _repository(item.get('repository')), 'snapshot_partition': partition,
                         'claimed_verification': claim, 'claimed_severity': severity,
@@ -86,7 +127,8 @@ def _native(document):
     coverage = document['coverage']['status']
     if coverage not in {'COMPLETE', 'INCOMPLETE', 'UNKNOWN'}:
         raise ValueError('Invalid external coverage')
-    yield document['tool'], target, coverage, document['findings']
+    # The native contract has no suppression field: nothing a finding carries can declare one.
+    yield document['tool'], target, coverage, document['findings'], frozenset()
 
 
 def _sarif(document):
@@ -97,6 +139,7 @@ def _sarif(document):
         raise ValueError('Invalid SARIF runs')
     for run in runs:
         driver = run['tool']['driver']
+        levels = _sarif_rule_levels(driver)
         properties = run.get('properties', {})
         target = {'code_sha': properties.get('hybrid_code_sha'),
                   'repository': properties.get('hybrid_repository'),
@@ -110,25 +153,41 @@ def _sarif(document):
         if not isinstance(results, list) or len(results) > MAX_RESULTS:
             raise ValueError('Invalid or excessive SARIF results')
         normalized = []
-        for result in results:
-            if result.get('suppressions'):
-                raise ValueError('SARIF suppressions are outside the supported subset; use explicit native verification claims')
+        suppressed = set()
+        for index, result in enumerate(results):
+            suppressions = result.get('suppressions')
+            if suppressions:
+                # A suppression is a claim that a result may be ignored. It is recorded, never
+                # accepted: the result is imported like any other and its free text is not read.
+                if not isinstance(suppressions, list) or not all(isinstance(entry, dict) for entry in suppressions):
+                    raise ValueError('Invalid SARIF suppressions')
+                suppressed.add(index)
             locations = result['locations']
             if not isinstance(locations, list) or len(locations) != 1:
                 raise ValueError('SARIF subset requires one physical location per result')
             location = locations[0]['physicalLocation']
             artifact = location['artifactLocation']
-            if 'uriBaseId' in artifact or 'index' in artifact:
-                raise ValueError('SARIF base URIs and artifact indices are unsupported')
-            level = result.get('level', 'warning')
-            if level not in {'error', 'warning', 'note', 'none'}:
+            if 'index' in artifact:
+                raise ValueError('SARIF artifact indices are unsupported')
+            if 'uriBaseId' in artifact and artifact['uriBaseId'] not in SOURCE_ROOT_BASE_IDS:
+                raise ValueError('Only the %SRCROOT% SARIF base URI is supported')
+            uri = artifact['uri']
+            if isinstance(uri, str) and uri.startswith('/'):
+                # Say what to do, without repeating a path from someone's machine.
+                raise ValueError('SARIF location is an absolute path; run the scanner from the project root '
+                                 'so that paths are relative to it')
+            level = result['level'] if 'level' in result else levels.get(result['ruleId'], 'warning')
+            if level not in SARIF_SEVERITY:
                 raise ValueError('Invalid SARIF level')
-            normalized.append({'rule': result['ruleId'], 'path': artifact['uri'],
+            normalized.append({'rule': result['ruleId'], 'path': uri,
                                'line': location.get('region', {}).get('startLine', 1),
-                               'severity': {'error': 'high', 'warning': 'medium', 'note': 'low', 'none': 'low'}[level],
+                               'severity': SARIF_SEVERITY[level],
                                'verification': 'NEEDS_VALIDATION',
                                'mapped_rule': result.get('properties', {}).get('hybrid_rule')})
-        yield {'name': driver['name'], 'version': driver.get('version', 'unknown')}, target, ('COMPLETE' if complete else 'UNKNOWN'), normalized
+        # `version` wins when present; some tools write only `semanticVersion`.
+        version = driver['version'] if 'version' in driver else driver.get('semanticVersion', 'unknown')
+        yield ({'name': _sarif_tool_name(driver['name']), 'version': version}, target,
+               ('COMPLETE' if complete else 'UNKNOWN'), normalized, frozenset(suppressed))
 
 
 def import_evidence(paths: list[Path], expected_sha: str | None = None) -> dict:
@@ -148,6 +207,8 @@ def _import_evidence(paths, expected_sha):
     scopes = set()
     total = 0
     scope_expansion_bytes = 0
+    suppressed_results = set()
+    suppressed_findings = set()
     for path in paths:
         raw = load_report_bytes(path, MAX_REPORT_BYTES)
         digest = hashlib.sha256(raw).hexdigest()
@@ -156,7 +217,7 @@ def _import_evidence(paths, expected_sha):
         if not isinstance(document, dict):
             raise ValueError('Evidence document must be an object')
         runs = _sarif(document) if 'version' in document else _native(document)
-        for run_index, (tool, target, coverage, results) in enumerate(runs):
+        for run_index, (tool, target, coverage, results, suppressed) in enumerate(runs):
             tool_name, version = _identifier(tool['name']), _identifier(tool['version'])
             code_sha = _sha(target.get('code_sha'))
             repository = _repository(target.get('repository'))
@@ -180,8 +241,8 @@ def _import_evidence(paths, expected_sha):
             total += len(results)
             if total > MAX_RESULTS:
                 raise ValueError('Global imported finding budget exceeded')
-            for result in results:
-                rule = _identifier(result['rule'])
+            for result_index, result in enumerate(results):
+                rule = _identifier(result['rule'], RULE_ID_LIMIT)
                 path = _path(result['path'])
                 if path not in scope:
                     # Missing SARIF scope is accepted as explicitly incomplete, never inferred complete.
@@ -211,6 +272,10 @@ def _import_evidence(paths, expected_sha):
                 item = grouped.setdefault(identity, _finding('evidence_bridge', normalized_rule, severity,
                                           'security', path, line, 'External evidence imported; text omitted and independent review required.'))
                 item['id'] = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
+                if result_index in suppressed:
+                    # Keyed by input, so importing the same report twice counts it once.
+                    suppressed_results.add((digest, run_index, result_index))
+                    suppressed_findings.add(item['id'])
                 item['severity'] = min((item['severity'], severity), key=SEVERITY_ORDER.__getitem__)
                 item['verification_status'] = 'NEEDS_VALIDATION'
                 item['evidence_scope'] = scope
@@ -239,7 +304,10 @@ def _import_evidence(paths, expected_sha):
                         'test_source_findings': sum(f['context'] == 'test_source' for f in findings)},
             'evidence_bridge': {'schema_version': 1, 'input_digests': sorted(input_digests),
                                 'source_sha_verification': 'NOT_VERIFIED',
-                                'expected_sha': expected_sha, 'free_text': 'OMITTED_UNTRUSTED_TEXT'},
+                                'expected_sha': expected_sha, 'free_text': 'OMITTED_UNTRUSTED_TEXT',
+                                'sarif_suppressions': {'results': len(suppressed_results),
+                                                       'finding_ids': sorted(suppressed_findings),
+                                                       'handling': 'NOT_ACCEPTED'}},
             'verification': {'external_tools': {'status': 'NOT_RUN'}, 'source_sha': {'status': 'NOT_VERIFIED'},
                              'tests': {'status': 'NOT_RUN'}},
             'limitations': ['Imported claims are not confirmed vulnerabilities or authenticated provenance.',
@@ -247,6 +315,8 @@ def _import_evidence(paths, expected_sha):
                             'Free text, snippets, commands, URLs and attachments are omitted; no content is fetched or executed.',
                             'Structured identifiers/paths are validated, but can still contain sensitive metadata; review before sharing.',
                             'Only exact normalized relative file locations are supported; unknown coverage remains incomplete.',
+                            'SARIF %SRCROOT% locations are taken as relative to the project root; the base location in the report is not read.',
+                            'SARIF suppressions are not accepted: a suppressed result is imported as NEEDS_VALIDATION and listed in evidence_bridge.sarif_suppressions.',
                             'Deduplication uses explicit mapped rule, location, scope and snapshot; missing SHA isolates each input run.',
                             'Repository identities and SHAs are unverified claims; missing repository identity cannot prove shared ownership.']}
     # ASCII escaping plus CLI indentation bounds the emitted UTF-8 JSON too.
@@ -264,4 +334,10 @@ def evidence_markdown(report: dict) -> str:
             text += '- ' + markdown_text(f"{claim['tool']}@{claim['version']}: "
                                          f"{claim['claimed_severity']}, {claim['claimed_verification']}; "
                                          'source SHA NOT_VERIFIED') + '\n'
+    suppressions = report['evidence_bridge'].get('sarif_suppressions', {})
+    if suppressions.get('results'):
+        text += '\n## Suppressed in the source report (not accepted)\n\n'
+        text += (f"{suppressions['results']} result(s) carried a SARIF suppression. The suppression was not accepted: "
+                 'each one is listed above as NEEDS_VALIDATION.\n\n')
+        text += ''.join(f'- {finding_id}\n' for finding_id in suppressions['finding_ids'])
     return text

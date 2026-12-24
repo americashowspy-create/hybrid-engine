@@ -203,11 +203,25 @@ class EvidenceBridgeTests(unittest.TestCase):
                 main(['evidence-import', '--report', str(source), '--output', str(source)])
             self.assertEqual(error.exception.code, 2)
 
-    def test_sarif_suppressions_and_malformed_json_are_explicitly_rejected(self):
+    def test_sarif_suppression_is_recorded_but_never_hides_or_downgrades_the_finding(self):
+        plain = self.import_docs([sarif()])
         source = sarif()
         source['runs'][0]['results'][0]['suppressions'] = [{'kind': 'external'}]
-        with self.assertRaises(ValueError):
-            self.import_docs([source])
+        report = self.import_docs([source])
+        self.assertEqual(report['status'], 'REVIEW_REQUIRED')
+        finding, = report['findings']
+        for field in ('rule', 'severity', 'confidence', 'verification_status', 'path', 'line'):
+            self.assertEqual(finding[field], plain['findings'][0][field])
+        self.assertEqual(finding['provenance'][0]['claimed_verification'], 'NEEDS_VALIDATION')
+        self.assertEqual(report['evidence_bridge']['sarif_suppressions'],
+                         {'results': 1, 'finding_ids': [finding['id']], 'handling': 'NOT_ACCEPTED'})
+        self.assertEqual(plain['evidence_bridge']['sarif_suppressions'],
+                         {'results': 0, 'finding_ids': [], 'handling': 'NOT_ACCEPTED'})
+        self.assertEqual(advise(report)['status'], 'BLOCKED')
+        # The same report given twice is still one suppressed result.
+        self.assertEqual(self.import_docs([source, source]), report)
+
+    def test_malformed_json_is_explicitly_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'malicious.json'
             for value in ('{"kind":1,"kind":2}', '{"x":Infinity}', '[' * 65 + '0' + ']' * 65):
