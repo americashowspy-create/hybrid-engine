@@ -1,4 +1,4 @@
-# GitHub Task Journal and PR verification (experimental v0.3)
+# GitHub Task Journal and PR verification (experimental, since v0.3)
 
 The task journal is optional. The source of truth remains the target
 repository's code and observed CI, not a chat summary or issue comment.

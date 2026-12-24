@@ -136,6 +136,8 @@ A separate agent/developer must supply and review the change-set JSON. The bundl
 
 ## Security, cost and maturity
 
+**v0.16.0 validation:** 382 tests passed locally on Python 3.11, 3.12 and 3.13 on the release branch; `check` was exercised read-only on three private real projects. Check the release PR for the hosted CI result.
+
 **v0.15.0 validation:** 376 tests passed locally on Python 3.11, 3.12 and 3.13 on the release branch; the new rules were exercised read-only on three private real projects and a sample of results was checked against the code. No load time was measured. Check the release PR for the hosted CI result.
 
 **v0.14.0 validation:** 348 tests passed locally on Python 3.11, 3.12 and 3.13 on the release branch; check the release PR for the hosted CI result.

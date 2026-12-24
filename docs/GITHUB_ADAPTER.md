@@ -1,4 +1,4 @@
-# GitHub execution adapter (experimental v0.2)
+# GitHub execution adapter (experimental, since v0.2)
 
 An optional **standard-library Python** adapter for the Hybrid Engine. No Codex, OpenAI API key, Claude, or third-party model required.
 

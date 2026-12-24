@@ -1,6 +1,6 @@
 # Compatibilidade de agentes — Codex, ChatGPT, Claude Code e IDEs
 
-**Versão publicada na main: 0.11.2.** O Hybrid Engine é um protocolo e uma CLI Python
+**Versão publicada na main: 0.16.0.** O Hybrid Engine é um protocolo e uma CLI Python
 opcional; **não é um plugin embutido, um modelo de IA, nem uma autorização
 automática para acessar dados, executar comandos ou criar PRs**.
 
@@ -30,7 +30,7 @@ verdadeiros daquela passagem. A conclusão dos lotes não demonstra ciclos de
 imports entre lotes nem segurança de produção. Não invente logs, SHAs, permissões
 ou testes não executados.
 
-## Evidência de cobertura na v0.11.2
+## Evidência de cobertura (desde a v0.11.2)
 
 O `coverage_summary` explicita arquivos enumerados, atribuídos, não atribuídos
 e efetivamente lidos pelo scanner. Se o agente estiver em CI, peça

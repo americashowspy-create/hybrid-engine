@@ -56,6 +56,6 @@ A execução de scripts de repositórios desconhecidos pode produzir efeitos col
 - Os testes executados foram claramente diferenciados dos não executados?
 - Algum passo consumiu CI ou recursos externos desnecessariamente?
 
-O foco da versão pública v0.11.2 é **confiabilidade, cobertura rastreável e simplicidade**. Sugestões que adicionem complexidade devem demonstrar um problema real que resolvem.
+O foco do projeto é **confiabilidade, cobertura rastreável e simplicidade**. Sugestões que adicionem complexidade devem demonstrar um problema real que resolvem.
 
 [Voltar ao README](README.md) · [Licença MIT](LICENSE)

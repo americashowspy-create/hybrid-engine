@@ -1,4 +1,4 @@
-# DB Guard — v0.9 experimental (primeira fase)
+# DB Guard — experimental, primeira fase (desde a v0.9)
 
 O DB Guard é uma **auditoria estática e offline** integrada ao Hybrid Engine. Funciona sem senha de banco, sem conexão de rede e sem executar SQL ou scripts do projeto. É agnóstico ao agente e ao fornecedor de banco de dados.
 
@@ -37,7 +37,7 @@ Os achados são **suspeitas** para triagem humana, não falhas confirmadas. A se
 
 ## Próximos passos, separados e autorizados
 
-1. Permitir regras por tecnologia e supressões justificadas para achados falsos positivos.
+1. Permitir regras por tecnologia. As exceções justificadas para falsos positivos já existem desde a v0.14.0 em `check`, `project-audit` e `assess` ([Detecção](DETECCAO.md#3-marcar-um-falso-positivo)); o `db-audit` isolado ainda não as aplica.
 2. Conector de metadados **somente leitura** com autorização explícita e credenciais de escopo mínimo, para comparar schema, permissões, estatísticas e estratégias de backup.
 3. Testes de rollback e restauração em banco descartável; propostas de migrations/índices em PR Draft, sem aplicar em produção.
 
