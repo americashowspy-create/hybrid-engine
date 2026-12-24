@@ -25,6 +25,15 @@
 - `hybrid new` mostra um texto legível no terminal. Com a saída redirecionada continua em
   JSON; `--format text|json` escolhe.
 
+### Documentação
+
+- **Plano de validação de segurança** (`docs/SECURITY_VALIDATION_ROADMAP.md`): separa o que
+  existe (importação offline de relatórios, desde a v0.10.0) do que é só proposta (fases B,
+  C e D). Uma fase só começa com necessidade real apontada pelo responsável, a etapa
+  anterior funcionando com relatórios reais e autorização específica; nenhuma cria regra,
+  comando ou dependência obrigatória. Registra, como próximo passo, a falha da importação
+  reproduzida com relatórios reais do Semgrep 1.190.0. Nenhum código muda.
+
 ## [0.16.0] — Simplificação: um comando de entrada, menos regras, menos ruído
 
 Nenhuma regra de detecção foi removida e o JSON não mudou de formato.

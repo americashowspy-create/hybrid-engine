@@ -19,6 +19,7 @@ The Core does **not** automatically load and execute external prompt instruction
 - Scoped, permissioned executor integration for GitHub API/CLI, optional MCP adapters and machine-readable tool contracts.
 - Safe fix suggestions with structured patches and human/agent review.
 - Pluggable linters (Gitleaks, Opengrep, OWASP ZAP in passive mode), using pinned versions and constrained execution.
+- **Security Validation + Pentest Gate**: offline report import (`evidence-import`) already exists; optional scanners, isolated confirmation and staging-only active tests are **not implemented and never enabled by HYBRID AUTO**. See the [Security Validation roadmap](SECURITY_VALIDATION_ROADMAP.md) and [Issue #14](https://github.com/americashowspy-create/hybrid-engine/issues/14).
 - Advanced capability detection; target-project-specific policy; persistent cross-chat state and audit histories; CI validation against fixture repositories.
 
 No production deployment is included in the MVP.
