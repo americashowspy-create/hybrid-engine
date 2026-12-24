@@ -43,12 +43,18 @@ def grade(score: int) -> str:
 
 
 def _tests_score(code_files: int, test_files: int) -> int:
-    if code_files == 0:
-        return 100
     if test_files == 0:
         return 30
     ratio = test_files / max(1, code_files - test_files)
     return 100 if ratio >= 0.20 else 85 if ratio >= 0.10 else 70 if ratio >= 0.05 else 55
+
+
+def _unscored_reason(languages: dict) -> str | None:
+    """A score over code the rules cannot read would look like a clean result."""
+    limited = sum(languages["limited"].values())
+    if limited > languages["analyzed_files"]:
+        return "MOSTLY_UNSUPPORTED_LANGUAGES"
+    return None if languages["analyzed_files"] else "NO_CODE_FOUND"
 
 
 def compute_health(report: dict) -> dict:
@@ -69,26 +75,32 @@ def compute_health(report: dict) -> dict:
         if repeats[key] <= REPEAT_CAP or item["severity"] in ("critical", "high"):
             penalties[name] += WEIGHTS[item["severity"]]
     quality = report["assessment"]["coverage"].get("quality", {})
+    unscored = _unscored_reason(report["assessment"]["coverage"]["languages"])
     has_database = report.get("dimensions", {}).get("database") != "NOT_DETECTED"
     dimensions = {}
     for name in DIMENSIONS:
+        applicable = name != "database" or has_database or counted[name] > 0
         if name == "tests":
+            applicable = quality.get("code_files", 0) > 0
             score = _tests_score(quality.get("code_files", 0), quality.get("test_files", 0))
         else:
             score = max(0, 100 - penalties[name])
-        applicable = name != "database" or has_database or counted[name] > 0
-        dimensions[name] = {"score": score if applicable else None,
-                            "grade": grade(score) if applicable else None,
+        scored = applicable and not unscored
+        dimensions[name] = {"score": score if scored else None,
+                            "grade": grade(score) if scored else None,
                             "findings": counted[name], "applicable": applicable}
     weight = sum(SHARE[name] for name in DIMENSIONS if dimensions[name]["applicable"])
-    overall = round(sum(dimensions[name]["score"] * SHARE[name]
-                        for name in DIMENSIONS if dimensions[name]["applicable"]) / weight)
+    overall = None if unscored else round(
+        sum(dimensions[name]["score"] * SHARE[name]
+            for name in DIMENSIONS if dimensions[name]["applicable"]) / weight)
     # One unresolved critical item is not averaged away by tidy code elsewhere.
-    if any(item["severity"] == "critical" and item.get("context") != "test_source" for item in findings.values()):
+    if overall is not None and any(
+            item["severity"] == "critical" and item.get("context") != "test_source" for item in findings.values()):
         overall = min(overall, 59)
     provisional = report["coverage_summary"]["effective_status"] == "INCOMPLETE"
     return {
-        "schema_version": 1, "overall": overall, "grade": grade(overall), "provisional": provisional,
+        "schema_version": 1, "overall": overall, "grade": None if unscored else grade(overall),
+        "provisional": provisional, "unscored_reason": unscored,
         "dimensions": dimensions,
         "method": {"weights": WEIGHTS, "repeat_cap": REPEAT_CAP, "share_percent": SHARE,
                    "tests": "Ratio of test files to other source files; coverage is not measured.",
@@ -136,7 +148,8 @@ def record_history(history_path: Path, root: Path, health: dict) -> dict:
     if isinstance(previous, dict) and isinstance(previous.get("dimensions"), dict):
         change = {
             "since": previous.get("recorded_at"), "previous_commit": previous.get("commit"),
-            "overall": entry["overall"] - previous["overall"] if type(previous.get("overall")) is int else None,
+            "overall": entry["overall"] - previous["overall"]
+                       if type(entry["overall"]) is int and type(previous.get("overall")) is int else None,
             "dimensions": {name: (score - previous["dimensions"][name]
                                   if type(score) is int and type(previous["dimensions"].get(name)) is int else None)
                            for name, score in entry["dimensions"].items()},

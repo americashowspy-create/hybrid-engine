@@ -102,6 +102,7 @@ Cada área recebe uma nota de 0 a 100 e um conceito de A a E:
 - Serve para comparar o **mesmo projeto** ao longo do tempo, com as mesmas regras.
 - Não é certificação, não compara projetos diferentes e não mede qualidade que as regras não enxergam.
 - Indícios revisados e justificados em `.hybrid-ignore.json` saem da nota, e continuam listados no relatório.
+- **Sem nota:** se não houver código na pasta, ou se a maior parte dele estiver em linguagem de [leitura parcial](DETECCAO.md#linguagens-e-leitura-parcial), nenhuma nota é dada e o resumo explica o motivo. No JSON, `overall` fica `null` e `unscored_reason` traz o motivo. Os achados continuam listados.
 - Se a cobertura da auditoria ficar incompleta, a nota sai marcada como **provisória**.
 
 **Histórico.** `--history CAMINHO` acrescenta a nota a um arquivo JSON fora do projeto (data, commit quando disponível, nota geral e por área) e mostra a diferença para o registro anterior. O arquivo guarda até 500 registros.
