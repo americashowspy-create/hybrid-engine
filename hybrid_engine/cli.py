@@ -31,6 +31,7 @@ from .taskboard import list_tasks, note_task, start_task, task_status
 from .verification import verify_pr
 from .universal import run_universal
 from .evidence import save_report
+from .source_io import safe_reads_available
 from .chat_package import export_chat_package, work_order_from_bundle
 
 
@@ -105,6 +106,10 @@ def target_problem(target: Path, lang: str) -> str | None:
                 f"'git clone {url}' e informe a pasta criada." if lang == "pt" else
                 f"this is an address, and this command reads a local folder. Download the project with "
                 f"'git clone {url}' and give the folder it creates.")
+    if not safe_reads_available():
+        return ("a leitura segura de arquivos não está disponível neste sistema. No Windows, rode o comando dentro do WSL."
+                if lang == "pt" else
+                "safe file reading is not available on this system. On Windows, run the command inside WSL.")
     path = target.expanduser()
     if not path.exists():
         return (f"a pasta '{text}' não existe. Confira o caminho, ou entre na pasta do projeto e use '.'."

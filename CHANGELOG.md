@@ -24,6 +24,13 @@
 - `hybrid --help` agrupa os comandos por uso.
 - `hybrid new` mostra um texto legível no terminal. Com a saída redirecionada continua em
   JSON; `--format text|json` escolhe.
+- No Windows sem WSL, os comandos locais explicam que a leitura segura de arquivos não existe
+  ali, em vez de terminar sem ler nada.
+
+### Documentação
+
+- `README.md` reorganizado: instalação, um comando e um exemplo de resultado vêm primeiro. O
+  registro de validação por versão passou para o fim deste arquivo.
 
 ## [0.16.0] — Simplificação: um comando de entrada, menos regras, menos ruído
 
@@ -301,3 +308,23 @@ versão e documentação, sem alterar a lógica de avaliação.
   preservado e symlink no arquivo final permanece bloqueado.
 
 Evidências, resultados reais dos testes e ressalvas: docs/EXECUTION_PLAN.md.
+
+## Registro de validação por versão
+
+Movido do README. Descreve o que foi testado em cada versão, na época.
+
+**v0.16.0 — simplificação:** 382 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão (6 novos). O comando `check` foi exercitado, somente leitura, em três projetos reais e privados. A atualização de um projeto com Guardian 0.15.0 foi exercitada de ponta a ponta. O resultado do CI hospedado deve ser conferido na PR.
+
+**v0.15.0 — saneamento, rapidez, mapa, nota de saúde, projeto novo e gate de credenciais:** 376 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão (28 novos). As regras novas foram exercitadas, somente leitura, em três projetos reais e privados (React/Vite com Supabase); uma amostra dos resultados foi conferida no código, o que levou a agrupar órfãos por pasta, a ignorar laços em blocos e a corrigir um falso alarme de RLS ativado por laço em SQL. A atualização de um projeto com Guardian 0.14.0 foi exercitada de ponta a ponta. Nenhum tempo de carregamento foi medido, e o resultado do CI hospedado deve ser conferido na PR.
+
+**v0.14.0 — detecção, relatório legível e Guardian:** 348 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão, incluindo 31 testes novos. Um projeto de exemplo com falhas propositais passou de 4 achados leves para 14, entre eles `.env` salvo no Git, chave do Stripe no código, tabelas sem RLS e SQL montado com texto. A atualização de um projeto com Guardian 0.13.0 foi exercitada de ponta a ponta. O resultado do CI hospedado deve ser conferido na PR da versão, não presumido.
+
+**v0.12.0 — Guardian + Checkpoint:** 305 testes Python 3.11 aprovados na [PR #22](https://github.com/americashowspy-create/hybrid-engine/pull/22), incluindo 18 testes específicos do novo recurso; smoke da CLI aprovado no [GitHub Actions](https://github.com/americashowspy-create/hybrid-engine/actions/runs/47970328631). Esse resultado valida o código da PR, não as proteções administrativas de cada repositório-alvo.
+
+**v0.11.2 — cobertura rastreável:** integrada à `main` no commit [`71b83204135fc2adde959149f20de2bcc98f141a`](https://github.com/americashowspy-create/hybrid-engine/commit/71b83204135fc2adde959149f20de2bcc98f141a).
+
+- **287 testes Python aprovados** na PR [#20](https://github.com/americashowspy-create/hybrid-engine/pull/20), com CI e smoke da CLI bem-sucedidos no [GitHub Actions](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44286423222).
+- O **CI da própria `main`** também concluiu com sucesso após o merge, incluindo o smoke da CLI e a auditoria remota do repositório: [execução #44288317307](https://github.com/americashowspy-create/hybrid-engine/actions/runs/44288317307).
+- Na **v0.11.1**, um teste independente com Codex relatou **261/261 arquivos elegíveis em dois lotes**, achado SQL após o 250º arquivo e limite honesto de **4.000/4.001 atribuídos**. Este teste externo não substitui validação específica da experiência de agentes na v0.11.2.
+
+**O que foi validado:** suíte automatizada, comandos de CLI e execução estática por lotes em cenários controlados. **O que não foi certificado:** ausência de vulnerabilidades, segurança de produção, comportamento de todos os agentes ou qualidade de qualquer projeto externo.
