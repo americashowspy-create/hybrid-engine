@@ -95,7 +95,7 @@ class HygieneTests(ProjectCase):
         self.web_app()
         unused = self.found("UNUSED_DEPENDENCY")
         self.assertEqual(len(unused), 1)
-        line = (self.root / "package.json").read_text().splitlines()[unused[0]["line"] - 1]
+        line = (self.root / "package.json").read_text(encoding="utf-8").splitlines()[unused[0]["line"] - 1]
         self.assertIn('"left-pad"', line)
 
     def test_unreferenced_assets_respect_conventions_and_run_time_names(self):
@@ -278,7 +278,7 @@ class IntegrationTests(ProjectCase):
         code, printed = self.run_cli("health", "--target", str(self.root), "--history", str(history))
         self.assertEqual(code, 0)
         self.assertIn("Desde a auditoria anterior", printed)
-        saved = json.loads(history.read_text())
+        saved = json.loads(history.read_text(encoding="utf-8"))
         self.assertEqual((saved["kind"], len(saved["entries"])), ("hybrid.health-history.v1", 2))
         self.assertGreater(saved["entries"][1]["dimensions"]["performance"],
                            saved["entries"][0]["dimensions"]["performance"])
@@ -307,7 +307,7 @@ class IntegrationTests(ProjectCase):
         self.assertTrue(printed.startswith("# Architecture map"))
         out = Path(self.tmp.name) / "map.json"
         self.run_cli("map", "--target", str(self.root), "--format", "json", "--output", str(out))
-        self.assertEqual(json.loads(out.read_text())["kind"], "hybrid.architecture-map.v1")
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["kind"], "hybrid.architecture-map.v1")
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             self.run_cli("map", "--target", str(self.root), "--output", str(self.root / "map.md"))
 

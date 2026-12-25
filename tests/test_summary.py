@@ -75,8 +75,8 @@ class SummaryTests(unittest.TestCase):
         report = Path(self.tmp.name) / "out" / "report.json"
         code, printed = self.run_cli("--output", str(report), "--summary", str(summary), "--lang", "en")
         self.assertEqual(json.loads(printed)["summary"], str(summary.resolve()))
-        self.assertTrue(summary.read_text().startswith("# Project audit — summary"))
-        self.assertEqual(json.loads(report.read_text())["kind"], "hybrid.project-audit.v1")
+        self.assertTrue(summary.read_text(encoding="utf-8").startswith("# Project audit — summary"))
+        self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["kind"], "hybrid.project-audit.v1")
         with self.assertRaises(SystemExit) as error, contextlib.redirect_stderr(io.StringIO()):
             self.run_cli("--summary", str(self.root / "resumo.md"))
         self.assertEqual(error.exception.code, 2)

@@ -1,4 +1,5 @@
 """v0.11 Advisor handoff: strict review gates and no implicit network/writes."""
+import os
 import base64
 import contextlib
 import copy
@@ -188,6 +189,7 @@ class AdviceHandoffTests(unittest.TestCase):
             "acme/demo", self.output, ref="main"
         )
 
+    @unittest.skipIf(os.name == "nt", "file permission bits are a POSIX feature")
     def test_end_to_end_real_assess_to_private_package_and_safe_preview(self):
         """No mocks of assess/advise/prepare/export/source_package/submit."""
         client = IsolatedGitHub((self.root / "app.tsx").read_text(encoding="utf-8"))

@@ -12,7 +12,7 @@ class SourceCacheTests(unittest.TestCase):
     def test_single_physical_read_across_four_source_consumers(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / 'app.py').write_text('x=1\n')
+            (root / 'app.py').write_bytes(b'x=1\n')  # bytes: a text write would add a carriage return on Windows
             report = assess_project(root)
             self.assertEqual(report['processing']['physical_read_attempts'], 1)
             self.assertEqual(report['processing']['cache_hits'], 3)

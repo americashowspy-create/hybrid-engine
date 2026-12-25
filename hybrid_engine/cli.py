@@ -98,9 +98,11 @@ def unknown_command(name: str, known: list[str]) -> str:
 def target_problem(target: Path, lang: str) -> str | None:
     """Explain an unusable target in plain words, or return None when it is a folder."""
     text = str(target)
-    remote = re.match(r"(?i)(https?):/+(.+)", text) or re.match(r"(git@[^:]+:.+)", text)
-    if remote:  # Path() collapsed the double slash of a URL.
-        url = f"{remote.group(1)}://{remote.group(2)}" if remote.lastindex == 2 else text
+    # Path() collapsed the double slash of a URL, and on Windows it also turned the slashes around.
+    address = text.replace("\\", "/")
+    remote = re.match(r"(?i)(https?):/+(.+)", address) or re.match(r"(git@[^:]+:.+)", address)
+    if remote:
+        url = f"{remote.group(1)}://{remote.group(2)}" if remote.lastindex == 2 else address
         return (f"isto é um endereço, e este comando lê uma pasta do computador. Baixe o projeto com "
                 f"'git clone {url}' e informe a pasta criada." if lang == "pt" else
                 f"this is an address, and this command reads a local folder. Download the project with "

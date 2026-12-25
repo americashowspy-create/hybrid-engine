@@ -18,10 +18,10 @@ class EvidenceTests(unittest.TestCase):
         }
         with tempfile.TemporaryDirectory() as temp:
             json_path, md_path = save_report(report, Path(temp) / "pr-9.json")
-            self.assertEqual(json.loads(json_path.read_text()), report)
-            self.assertIn("Missing required checks", md_path.read_text())
-            self.assertIn("MISSING_REQUIRED", md_path.read_text())
-            self.assertIn("a" * 40, md_path.read_text())
+            self.assertEqual(json.loads(json_path.read_text(encoding="utf-8")), report)
+            self.assertIn("Missing required checks", md_path.read_text(encoding="utf-8"))
+            self.assertIn("MISSING_REQUIRED", md_path.read_text(encoding="utf-8"))
+            self.assertIn("a" * 40, md_path.read_text(encoding="utf-8"))
 
     def test_invalid_report_extension_is_rejected(self):
         with self.assertRaises(ValueError):

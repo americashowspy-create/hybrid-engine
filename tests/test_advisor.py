@@ -114,6 +114,7 @@ class AdvisorTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     load_assessment(path)
 
+    @unittest.skipIf(os.name == "nt", "this test builds a fixture that only POSIX file systems allow")
     def test_input_size_symlink_and_fifo_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -186,7 +187,7 @@ class AdvisorTests(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 main(['advise', '--report', str(path), '--format', 'markdown', '--output', str(destination)])
-            self.assertEqual(destination.read_text(), out.getvalue())
+            self.assertEqual(destination.read_text(encoding="utf-8"), out.getvalue())
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
                 main(['advise', '--report', str(path), '--output', str(path)])
             self.assertEqual(error.exception.code, 2)

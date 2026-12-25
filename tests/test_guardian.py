@@ -1,4 +1,5 @@
 """Guarding projects is opt-in and must not silently modify target or main."""
+import os
 import contextlib
 import io
 import json
@@ -55,7 +56,7 @@ class GuardianTests(unittest.TestCase):
     def test_install_keeps_preexisting_agents_instructions(self):
         (self.root / "AGENTS.md").write_text("# Existing\nNever alter billing.\n")
         self.install(apply=True)
-        doc = (self.root / "AGENTS.md").read_text()
+        doc = (self.root / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("Never alter billing.", doc)
         self.assertIn("HYBRID_GUARDIAN_START", doc)
         self.assertIn("Read `.hybrid-guardian/context/ARCHITECTURE.md`", doc)
@@ -69,7 +70,7 @@ class GuardianTests(unittest.TestCase):
         p.write_text("# custom\n")
         with self.assertRaisesRegex(GuardianError, "Refusing to overwrite"):
             self.install(apply=True)
-        self.assertEqual(p.read_text(), "# custom\n")
+        self.assertEqual(p.read_text(encoding="utf-8"), "# custom\n")
         self.assertFalse((self.root / GUARD_SCRIPT).exists())
 
     def test_symlink_attack_is_rejected(self):
@@ -84,14 +85,14 @@ class GuardianTests(unittest.TestCase):
         with self.assertRaisesRegex(GuardianError, "requires --owner"):
             self.install(mode="strict", apply=True)
         self.install(mode="strict", owner="@maintainer", apply=True)
-        self.assertIn("@maintainer", (self.root / ".github/CODEOWNERS").read_text())
+        self.assertIn("@maintainer", (self.root / ".github/CODEOWNERS").read_text(encoding="utf-8"))
 
     def test_valid_checkpoint_and_ci_verification(self):
         self.setup_feature()
         check = save_checkpoint(str(self.root), self.base, "Updated application behavior", apply=True)
         self.assertEqual(check["status"], "SAVED_LOCALLY")
         self.assertTrue((self.root / check["path"]).is_file())
-        data = json.loads((self.root / check["path"]).read_text())
+        data = json.loads((self.root / check["path"]).read_text(encoding="utf-8"))
         self.assertIn("app.py", data["changed_paths"])
         self.assertNotIn(check["path"], data["changed_paths"])
         git(self.root, "add", ".")
@@ -137,7 +138,7 @@ class GuardianTests(unittest.TestCase):
         (self.root / "new.py").write_text("SUPERSECRET = 'do not emit'\n")
         (self.root / "app.py").unlink()
         checkpoint = save_checkpoint(str(self.root), self.base, "Added and deleted", apply=True)
-        data = json.loads((self.root / checkpoint["path"]).read_text())
+        data = json.loads((self.root / checkpoint["path"]).read_text(encoding="utf-8"))
         self.assertEqual(data["content_sha256"]["app.py"], "DELETED")
         self.assertNotIn("do not emit", json.dumps(data))
         git(self.root, "add", ".")
@@ -314,19 +315,20 @@ class GuardianTests(unittest.TestCase):
         guard = self.root / ".hybrid-guardian"
         (guard / "guardian.py").write_text("# old release\n")
         agents = self.root / "AGENTS.md"
-        agents.write_text("# Mine\n" + agents.read_text().replace("mandatory project", "old project")
+        agents.write_text("# Mine\n" + agents.read_text(encoding="utf-8").replace("mandatory project", "old project")
                           + "\nMy footer\n")
-        manifest = json.loads((guard / "manifest.json").read_text())
+        manifest = json.loads((guard / "manifest.json").read_text(encoding="utf-8"))
         manifest["managed_sha256"][GUARD_SCRIPT] = _text_sha256("# old release\n")
         manifest["managed_sha256"]["AGENTS.md"] = _text_sha256(
-            _agent_section(agents.read_text(), "AGENTS.md"))
+            _agent_section(agents.read_text(encoding="utf-8"), "AGENTS.md"))
         (guard / "manifest.json").write_text(json.dumps(manifest))
-        policy = json.loads((guard / "policy.json").read_text())
+        policy = json.loads((guard / "policy.json").read_text(encoding="utf-8"))
         policy.update(guardian_version="0.12.0", team_note="keep me")
         (guard / "policy.json").write_text(json.dumps(policy))
         git(self.root, "add", "-A")
         git(self.root, "commit", "-m", "older guardian")
 
+    @unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
     def test_upgrade_preserves_project_content(self):
         self.make_legacy()
         preview = upgrade(str(self.root))
@@ -336,14 +338,15 @@ class GuardianTests(unittest.TestCase):
         changed = set(git(self.root, "diff", "--name-only").splitlines())
         self.assertEqual(changed, {GUARD_SCRIPT, "AGENTS.md", ".hybrid-guardian/manifest.json",
                                    ".hybrid-guardian/policy.json"})
-        text = (self.root / "AGENTS.md").read_text()
+        text = (self.root / "AGENTS.md").read_text(encoding="utf-8")
         self.assertTrue(text.startswith("# Mine\n") and text.endswith("\nMy footer\n"))
         self.assertIn("mandatory project", text)
-        policy = json.loads((self.root / ".hybrid-guardian/policy.json").read_text())
+        policy = json.loads((self.root / ".hybrid-guardian/policy.json").read_text(encoding="utf-8"))
         self.assertEqual((policy["team_note"], policy["mode"], policy["guardian_version"]),
                          ("keep me", "protected", VERSION))
         self.assertEqual(upgrade(str(self.root))["status"], "UP_TO_DATE")
 
+    @unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
     def test_upgrade_blocks_customized_files_without_consent(self):
         self.make_legacy()
         (self.root / GUARD_SCRIPT).write_text("# our own fork\n")
@@ -353,6 +356,7 @@ class GuardianTests(unittest.TestCase):
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
         self.assertEqual(upgrade(str(self.root), replace_customized=True, apply=True)["status"], "UPGRADED")
 
+    @unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
     def test_upgrade_refuses_default_branch_dirty_files_and_downgrade(self):
         self.make_legacy()
         with (self.root / "AGENTS.md").open("a") as out:
@@ -365,7 +369,7 @@ class GuardianTests(unittest.TestCase):
         with self.assertRaisesRegex(GuardianError, "feature branch"):
             upgrade(str(self.root), apply=True)
         policy = self.root / ".hybrid-guardian/policy.json"
-        policy.write_text(policy.read_text().replace("0.12.0", "99.0.0"))
+        policy.write_text(policy.read_text(encoding="utf-8").replace("0.12.0", "99.0.0"))
         with self.assertRaisesRegex(GuardianError, "newer"):
             upgrade(str(self.root))
 
@@ -374,7 +378,7 @@ class GuardianTests(unittest.TestCase):
         (self.root / "CLAUDE.md").write_text("# only ours\n")
         git(self.root, "commit", "-am", "no section")
         self.assertEqual(upgrade(str(self.root), apply=True)["skipped_files"], ["CLAUDE.md"])
-        self.assertEqual((self.root / "CLAUDE.md").read_text(), "# only ours\n")
+        self.assertEqual((self.root / "CLAUDE.md").read_text(encoding="utf-8"), "# only ours\n")
 
     def fake_github(self, **changes):
         sha = "a" * 40

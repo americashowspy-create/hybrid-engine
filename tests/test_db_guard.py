@@ -102,7 +102,7 @@ class DatabaseGuardTests(unittest.TestCase):
             with contextlib.redirect_stdout(output):
                 rc = main(["run", "--target", str(root), "--intent", "HYBRID AUTO"])
             state = json.loads(output.getvalue())
-            report = json.loads(Path(state["report"]).read_text())
+            report = json.loads(Path(state["report"]).read_text(encoding="utf-8"))
             self.assertEqual(rc, 0)
             self.assertEqual(report["tests"]["status"], "NOT_RUN")
             self.assertIn("db_guard", report)

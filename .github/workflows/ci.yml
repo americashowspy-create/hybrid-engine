@@ -101,8 +101,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Tests that cover native Windows
-        run: python -m unittest tests.test_ux_v017 -v
+      - name: Whole suite on native Windows
+        run: python -m unittest discover -s tests
       - name: CLI smoke test on native Windows
         shell: bash
         run: |
@@ -119,6 +119,3 @@ jobs:
           python -m hybrid_engine evidence-import --report tests/fixtures/evidence/semgrep-1.190.0/findings.sarif --format markdown --lang en | grep -q "Semgrep-OSS"
           python -m hybrid_engine evidence-import --report tests/fixtures/evidence/native-v1.json --output "$RUNNER_TEMP/evidence.json" > /dev/null
           python -m hybrid_engine advise --report "$RUNNER_TEMP/evidence.json" > /dev/null
-      - name: Whole suite on native Windows (informative; does not fail the job)
-        continue-on-error: true
-        run: python -m unittest discover -s tests

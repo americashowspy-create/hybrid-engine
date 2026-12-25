@@ -70,7 +70,7 @@ class ChatAutoRoundTrip(unittest.TestCase):
                                         ["src/demo.py"],path,ref="main")
             self.assertEqual(metadata["status"],"PACKAGE_EXPORTED")
             self.assertTrue(path.exists())
-            bundle=json.loads(path.read_text())
+            bundle=json.loads(path.read_text(encoding="utf-8"))
             order=work_order_from_bundle(bundle)
             self.assertEqual(order["base_sha"],BASE)
             self.assertEqual(bundle["sources"][0]["expected_sha"],BLOB)
@@ -93,7 +93,7 @@ class ChatAutoRoundTrip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"bundle.json"
             export_chat_package(client,REPO,"HYBRID DEBUG: fix value",["src/demo.py"],path,ref="main")
-            bundle=json.loads(path.read_text())
+            bundle=json.loads(path.read_text(encoding="utf-8"))
             client.sha="f"*40
             with self.assertRaises(GitHubError):
                 submit(client,work_order_from_bundle(bundle),proposal(bundle),apply=True)
@@ -103,7 +103,7 @@ class ChatAutoRoundTrip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"bundle.json"
             export_chat_package(client,REPO,"HYBRID DEBUG: fix value",["src/demo.py"],path,ref="main")
-            bundle=json.loads(path.read_text())
+            bundle=json.loads(path.read_text(encoding="utf-8"))
             bundle["sources"][0]["content"]="value = 999\n"
             with self.assertRaisesRegex(ValueError,"audited Git blob SHA"):
                 work_order_from_bundle(bundle)
@@ -113,7 +113,7 @@ class ChatAutoRoundTrip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/"bundle.json"
             export_chat_package(client,REPO,"HYBRID DEBUG: fix value",["src/demo.py"],path,ref="main")
-            bundle=json.loads(path.read_text())
+            bundle=json.loads(path.read_text(encoding="utf-8"))
             client.blob="f"*40
             with self.assertRaises(GitHubError):
                 submit(client,work_order_from_bundle(bundle),proposal(bundle),apply=True)

@@ -1,4 +1,5 @@
 """Portable chat bundle must remain scoped, private and entirely read-only."""
+import os
 import json
 import hashlib
 import stat
@@ -68,13 +69,14 @@ class ChatPackageTests(unittest.TestCase):
                 build_chat_package(object(), "acme/demo", "HYBRID DEBUG", ["src/demo.py"])
         source.assert_not_called()
 
+    @unittest.skipIf(os.name == "nt", "file permission bits are a POSIX feature")
     def test_file_private_and_result_never_prints_source(self):
         with tempfile.TemporaryDirectory() as temp, \
              patch("hybrid_engine.chat_package.build_chat_package", return_value=BUNDLE):
             output = Path(temp) / "bundle.json"
             report = export_chat_package(object(), "acme/demo", "HYBRID DEBUG",
                                          ["src/demo.py"], output)
-            self.assertEqual(json.loads(output.read_text()), BUNDLE)
+            self.assertEqual(json.loads(output.read_text(encoding="utf-8")), BUNDLE)
             self.assertEqual(stat.S_IMODE(output.stat().st_mode), 0o600)
             self.assertEqual(report["status"], "PACKAGE_EXPORTED")
             self.assertEqual(report["github_writes"], False)
@@ -91,7 +93,7 @@ class ChatPackageTests(unittest.TestCase):
                     export_chat_package(object(), "acme/demo", "HYBRID DEBUG",
                                         ["src/demo.py"], output)
                 builder.assert_not_called()
-            self.assertEqual(output.read_text(), "PRESERVE")
+            self.assertEqual(output.read_text(encoding="utf-8"), "PRESERVE")
 
     def test_refuses_symlink_and_unusual_extension(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -103,7 +105,7 @@ class ChatPackageTests(unittest.TestCase):
                 with self.subTest(path=path), self.assertRaises(ValueError):
                     export_chat_package(object(), "acme/demo", "HYBRID BUILD",
                                         ["src/demo.py"], path)
-            self.assertEqual(source.read_text(), "SAFE")
+            self.assertEqual(source.read_text(encoding="utf-8"), "SAFE")
 
 
 if __name__ == "__main__":

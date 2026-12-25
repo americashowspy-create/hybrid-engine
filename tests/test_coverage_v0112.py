@@ -41,7 +41,7 @@ class ProjectAuditCoverageV0112Tests(unittest.TestCase):
             self.assertEqual(output["effective_coverage"], "INCOMPLETE")
             self.assertFalse(output["manifest_included"])
             self.assertNotIn("workspace_status", output)
-            report = json.loads((Path(tmp) / "legacy.json").read_text())
+            report = json.loads((Path(tmp) / "legacy.json").read_text(encoding="utf-8"))
             self.assertEqual(report["coverage_summary"]["scope"], "initial_assessment")
             self.assertNotIn("file_manifest", report)
             self.assertNotIn("workspace", report)
@@ -64,7 +64,7 @@ class ProjectAuditCoverageV0112Tests(unittest.TestCase):
             self.assertEqual(output["assigned_files"], 261)
             self.assertEqual(output["pending_files"], 0)
             self.assertEqual(output["partitions"], 2)
-            details = json.loads(report.read_text())
+            details = json.loads(report.read_text(encoding="utf-8"))
             self.assertEqual(details["coverage_summary"]["first_pass_candidate_files"], 250)
             self.assertEqual(details["advisor"]["status"], "BLOCKED")
             self.assertIn("RLS_DISABLED",
@@ -81,7 +81,7 @@ class ProjectAuditCoverageV0112Tests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertTrue(path.is_file())
             self.assertEqual(output["effective_coverage"], "INCOMPLETE")
-            self.assertEqual(json.loads(path.read_text())["coverage_summary"]["unassigned_files"], 10)
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["coverage_summary"]["unassigned_files"], 10)
 
     def test_strict_workspace_over_budget_exits_one_and_preserves_output(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -94,7 +94,7 @@ class ProjectAuditCoverageV0112Tests(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertEqual(stdout["effective_coverage"], "INCOMPLETE")
             self.assertEqual(stdout["pending_files"], 10)
-            report = json.loads(output.read_text())
+            report = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual(report["workspace"]["coverage"]["unassigned_files"], 10)
 
     def test_strict_mode_passes_small_no_findings_project(self):
@@ -122,7 +122,7 @@ class ProjectAuditCoverageV0112Tests(unittest.TestCase):
                                     "--include-file-manifest", "--output", str(path))
             self.assertEqual(code, 0)
             self.assertTrue(stdout["manifest_included"])
-            details = json.loads(path.read_text())
+            details = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(sorted(x.name for x in root.iterdir()), before)
             manifest = details["file_manifest"]
             self.assertEqual(len(manifest["batches"]), 2)
@@ -144,12 +144,12 @@ class ProjectAuditCoverageV0112Tests(unittest.TestCase):
                                "--no-auto-scope", "--include-file-manifest",
                                "--output", str(path))
             self.assertEqual(code, 0)
-            m = json.loads(path.read_text())["file_manifest"]
+            m = json.loads(path.read_text(encoding="utf-8"))["file_manifest"]
             self.assertEqual(len(m["batches"]), 1)
             self.assertEqual(len(m["batches"][0]["paths"]), 250)
             self.assertEqual(len(m["unassigned_paths"]), 11)
             self.assertIn("zz.sql", m["unassigned_paths"])
-            self.assertNotIn("workspace", json.loads(path.read_text()))
+            self.assertNotIn("workspace", json.loads(path.read_text(encoding="utf-8")))
 
     def test_reject_manifest_without_report_output(self):
         with tempfile.TemporaryDirectory() as tmp:
