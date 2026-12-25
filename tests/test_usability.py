@@ -134,11 +134,14 @@ class TerminalTests(UsabilityCase):
         self.assertIn("does not exist", self.run_cli("check", "/nada", "--lang", "en")[2])
         self.assertIsNone(target_problem(self.root, "pt"))
 
-    def test_unsupported_system_is_explained_instead_of_reading_nothing(self):
-        with mock.patch("hybrid_engine.cli.safe_reads_available", return_value=False):
-            code, out, err = self.run_cli("check", str(self.root))
-        self.assertEqual((code, out), (2, ""))
-        self.assertIn("WSL", err)
+    def test_system_without_descriptor_reads_still_audits_the_folder(self):
+        # Native Windows: the portable reader takes over instead of refusing or reading nothing.
+        expected = self.run_cli("check", str(self.root))
+        with mock.patch("hybrid_engine.source_io.safe_reads_available", return_value=False):
+            portable = self.run_cli("check", str(self.root))
+        self.assertEqual(portable, expected)
+        self.assertEqual(portable[0], 0)
+        self.assertIn("## Nota de saúde", portable[1])
 
     def test_unknown_command_suggests_the_closest(self):
         code, _, err = self.run_cli("chek")

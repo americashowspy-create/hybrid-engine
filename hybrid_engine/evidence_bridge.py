@@ -209,6 +209,7 @@ def _import_evidence(paths, expected_sha):
     scope_expansion_bytes = 0
     suppressed_results = set()
     suppressed_findings = set()
+    tools = set()
     for path in paths:
         raw = load_report_bytes(path, MAX_REPORT_BYTES)
         digest = hashlib.sha256(raw).hexdigest()
@@ -219,6 +220,7 @@ def _import_evidence(paths, expected_sha):
         runs = _sarif(document) if 'version' in document else _native(document)
         for run_index, (tool, target, coverage, results, suppressed) in enumerate(runs):
             tool_name, version = _identifier(tool['name']), _identifier(tool['version'])
+            tools.add((tool_name, version))
             code_sha = _sha(target.get('code_sha'))
             repository = _repository(target.get('repository'))
             partition = digest + ':' + str(run_index) if code_sha is None else None
@@ -305,6 +307,7 @@ def _import_evidence(paths, expected_sha):
             'evidence_bridge': {'schema_version': 1, 'input_digests': sorted(input_digests),
                                 'source_sha_verification': 'NOT_VERIFIED',
                                 'expected_sha': expected_sha, 'free_text': 'OMITTED_UNTRUSTED_TEXT',
+                                'tools': [{'name': name, 'version': version} for name, version in sorted(tools)],
                                 'sarif_suppressions': {'results': len(suppressed_results),
                                                        'finding_ids': sorted(suppressed_findings),
                                                        'handling': 'NOT_ACCEPTED'}},

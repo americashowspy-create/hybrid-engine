@@ -76,7 +76,7 @@ class EnumerationTests(unittest.TestCase):
 
     def test_enumeration_permission_error(self):
         with tempfile.TemporaryDirectory() as temp, patch(
-                'hybrid_engine.enumeration.os.scandir', side_effect=PermissionError):
+                'hybrid_engine.source_io.os.scandir', side_effect=PermissionError):
             result = enumerate_tree(Path(temp), SKIP_DIRS)
             self.assertEqual(result.errors, 1)
             self.assertFalse(result.truncated)

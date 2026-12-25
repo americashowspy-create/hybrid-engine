@@ -1,13 +1,17 @@
 """Offline check for private environment files exposed to version control.
 
-The contents of a private ``.env`` file are never opened. Only its name, the
-project's ``.gitignore`` rules and the paths recorded in the Git index are read.
+A private ``.env`` file that Git does not track is never opened: only its name,
+the project's ``.gitignore`` rules and the paths recorded in the Git index are
+read. A ``.env`` file that Git **does** track is already part of the repository,
+so its variable *names* are read to grade the alert. Values are dropped as each
+line is split: they are never stored, compared, counted or reported.
 No ``git`` process is executed.
 """
 from __future__ import annotations
 
 import fnmatch
 from pathlib import Path, PurePosixPath
+import re
 
 from .source_io import read_source
 
@@ -15,6 +19,13 @@ TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".defaults")
 MAX_INDEX_BYTES = 64 * 1024 * 1024
 MAX_IGNORE_BYTES = 256 * 1024
 MAX_ENV_FILES = 200
+MAX_ENV_BYTES = 64 * 1024
+# Frameworks copy variables with these prefixes into the browser bundle: public by design.
+PUBLIC_PREFIXES = ("VITE_", "NEXT_PUBLIC_", "PUBLIC_", "REACT_APP_", "EXPO_PUBLIC_",
+                   "NUXT_PUBLIC_", "GATSBY_", "VUE_APP_")
+# A public prefix on a name like these is a problem of its own, never a reason to relax.
+PRIVILEGED_NAME = re.compile(r"SERVICE_ROLE|SECRET|PRIVATE|PASSWORD|PASSWD|DATABASE_URL|DB_URL")
+ENV_NAME = re.compile(rb"[A-Za-z_][A-Za-z0-9_]{0,127}")
 
 
 def is_private_env(name: str) -> bool:
@@ -50,6 +61,38 @@ def _index_paths_lookup(root: Path):
             start = position + 1
 
     return tracked
+
+
+def tracked_env_names(root: Path, relative: str) -> list[str] | None:
+    """Variable names of an env file that Git tracks, or None when its shape is unknown.
+
+    Only the text before each ``=`` is kept. An unreadable file, or any line that is
+    not a plain ``NAME=value`` assignment, gives None: the caller then stays strict.
+    """
+    try:
+        raw = read_source(root, relative, MAX_ENV_BYTES)
+    except (OSError, ValueError):
+        return None
+    names = []
+    for line in raw.split(b"\n"):
+        line = line.strip()
+        if not line or line.startswith(b"#"):
+            continue
+        if line.startswith(b"export "):
+            line = line[7:].lstrip()
+        name, separator, _ = line.partition(b"=")
+        name = name.strip()
+        if not separator or not ENV_NAME.fullmatch(name):
+            return None
+        names.append(name.decode("ascii"))
+    return names
+
+
+def only_public_names(names: list[str] | None) -> bool:
+    """True when every variable is one a framework sends to the browser anyway."""
+    return names is not None and all(
+        name.upper().startswith(PUBLIC_PREFIXES) and not PRIVILEGED_NAME.search(name.upper())
+        for name in names)
 
 
 def _ignore_rules(root: Path, directory: str) -> list[tuple[bool, str]]:
@@ -104,19 +147,35 @@ def scan_env_exposure(root: Path, files: list[str]) -> dict:
     # Report the containing directory, never the file name: private file names
     # stay out of reports unless the user opts in to a path manifest.
     located: dict[tuple[str, str], None] = {}
+    tracked_files = public_only_files = 0
     for rel in candidates[:MAX_ENV_FILES]:
         directory = PurePosixPath(rel).parent.as_posix()
         if tracked is not None and tracked(rel):
-            located[("ENV_FILE_TRACKED", directory)] = None
+            tracked_files += 1
+            if only_public_names(tracked_env_names(root, rel)):
+                public_only_files += 1
+                located[("ENV_FILE_TRACKED_PUBLIC", directory)] = None
+            else:
+                located[("ENV_FILE_TRACKED", directory)] = None
         elif not _ignored(root, rel, cache):
             located[("ENV_FILE_NOT_IGNORED", directory)] = None
     findings = []
     for rule, directory in sorted(located):
+        if rule == "ENV_FILE_TRACKED_PUBLIC" and ("ENV_FILE_TRACKED", directory) in located:
+            continue  # One alert per directory: the stricter one.
         if rule == "ENV_FILE_TRACKED":
             findings.append({
                 "rule": rule, "severity": "critical", "path": directory, "line": 1,
-                "message": ("A private environment file in this directory is recorded in the Git index. "
-                            "Its values may be in the repository history; the file itself was not opened."),
+                "message": ("A private environment file in this directory is recorded in the Git index and holds "
+                            "at least one variable without a public browser prefix, or could not be parsed. "
+                            "Its values may be in the repository history; only variable names were read."),
+            })
+        elif rule == "ENV_FILE_TRACKED_PUBLIC":
+            findings.append({
+                "rule": rule, "severity": "medium", "path": directory, "line": 1,
+                "message": ("An environment file in this directory is recorded in the Git index and holds only "
+                            "variables with a public browser prefix. Those values reach every visitor anyway; "
+                            "confirm none is secret. Only variable names were read, never values."),
             })
         else:
             findings.append({
@@ -127,6 +186,9 @@ def scan_env_exposure(root: Path, files: list[str]) -> dict:
     return {
         "private_env_files": len(candidates),
         "git_index": "READ" if tracked is not None else "NOT_AVAILABLE",
+        "tracked_files": tracked_files,
+        "tracked_files_with_public_names_only": public_only_files,
+        "values_read": False,
         "truncated": truncated,
         "findings": findings,
     }

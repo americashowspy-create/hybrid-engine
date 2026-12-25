@@ -2,10 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import os
 from pathlib import Path
 
-from .source_io import MAX_RELATIVE_PATH_CHARS, open_directory
+from .source_io import MAX_RELATIVE_PATH_CHARS, is_link_entry, scan_directory
 
 MAX_ENTRIES = 20000
 MAX_DIRECTORIES = 1000
@@ -22,6 +21,7 @@ class Enumeration:
     special_files_excluded: int = 0
     errors: int = 0
     path_length_excluded: int = 0
+    unsafe_names_excluded: int = 0
     discarded_entries: int = 0
     reasons: list[str] = field(default_factory=list)
 
@@ -36,6 +36,11 @@ class Enumeration:
                        'path_characters': MAX_RELATIVE_PATH_CHARS},
             'unexamined_entries': None if self.truncated or self.errors else 0,
         }
+
+
+def _unsafe_name(name: str) -> bool:
+    """Control characters, a backslash or a colon: valid on some systems, refused in report paths."""
+    return '\\' in name or ':' in name or any(ord(character) < 32 or ord(character) == 127 for character in name)
 
 
 def enumerate_tree(root: Path, skip_dirs: set | frozenset) -> Enumeration:
@@ -59,42 +64,44 @@ def enumerate_tree(root: Path, skip_dirs: set | frozenset) -> Enumeration:
         result.directories_examined += 1
         entries = []
         try:
-            descriptor = open_directory(root, relative)
-            try:
-                with os.scandir(descriptor) as iterator:
-                    for entry in iterator:
-                        result.entries_examined += 1
-                        entries.append(entry)
-                        if result.entries_examined >= MAX_ENTRIES:
-                            result.discarded_entries += len(entries)
-                            result.reasons.append('entry_budget')
-                            return result
-                    # Classify before closing the fd: DirEntry.stat may need it.
-                    children = []
-                    for entry in sorted(entries, key=lambda e: e.name):
-                        path = f'{relative}/{entry.name}' if relative else entry.name
-                        if len(path) > MAX_RELATIVE_PATH_CHARS:
-                            result.errors += 1
-                            result.path_length_excluded += 1
-                            continue
-                        try:
-                            path.encode('utf-8')  # Surrogate-escaped filenames cannot enter UTF-8 reports.
-                            if entry.is_symlink():
-                                result.symlinks_excluded += 1
-                            elif entry.is_dir(follow_symlinks=False):
-                                if entry.name in skip_dirs:
-                                    result.ignored_directories += 1
-                                else:
-                                    children.append((path, depth + 1))
-                            elif entry.is_file(follow_symlinks=False):
-                                result.files.append(path)
+            with scan_directory(root, relative) as iterator:
+                for entry in iterator:
+                    result.entries_examined += 1
+                    entries.append(entry)
+                    if result.entries_examined >= MAX_ENTRIES:
+                        result.discarded_entries += len(entries)
+                        result.reasons.append('entry_budget')
+                        return result
+                # Classify before the directory is closed: DirEntry.stat may need it.
+                children = []
+                for entry in sorted(entries, key=lambda e: e.name):
+                    path = f'{relative}/{entry.name}' if relative else entry.name
+                    if len(path) > MAX_RELATIVE_PATH_CHARS:
+                        result.errors += 1
+                        result.path_length_excluded += 1
+                        continue
+                    if _unsafe_name(entry.name):
+                        # A report path may not hold these. Leaving the entry out, and saying so,
+                        # is better than one odd file name stopping the whole audit.
+                        result.errors += 1
+                        result.unsafe_names_excluded += 1
+                        continue
+                    try:
+                        path.encode('utf-8')  # Surrogate-escaped filenames cannot enter UTF-8 reports.
+                        if is_link_entry(entry):
+                            result.symlinks_excluded += 1
+                        elif entry.is_dir(follow_symlinks=False):
+                            if entry.name in skip_dirs:
+                                result.ignored_directories += 1
                             else:
-                                result.special_files_excluded += 1
-                        except (OSError, UnicodeError):
-                            result.errors += 1
-                    pending.extend(reversed(children))
-            finally:
-                os.close(descriptor)
+                                children.append((path, depth + 1))
+                        elif entry.is_file(follow_symlinks=False):
+                            result.files.append(path)
+                        else:
+                            result.special_files_excluded += 1
+                    except (OSError, UnicodeError):
+                        result.errors += 1
+                pending.extend(reversed(children))
         except OSError:
             result.errors += 1
     return result

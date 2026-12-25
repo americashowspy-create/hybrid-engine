@@ -12,7 +12,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import guardian
+from . import __version__, guardian
 
 STACKS = ("web", "python", "generic")
 MODES = ("guided", "protected", "strict", "none")
@@ -368,6 +368,114 @@ NEXT_STEPS = {
 }
 
 
+PR_SUMMARY = {
+    "pt": """# Resumo do Hybrid Engine em cada PR: a nota de saúde e o que mudou em relação à branch base.
+# Só lê o projeto. Não reprova a PR, não executa o código do projeto e não usa segredos.
+# O resumo completo fica na página da execução; a nota entra como um comentário na PR.
+name: Hybrid check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hybrid-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  resumo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      HYBRID: __RUN__
+      HYBRID_LANG: __LANG__
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Preparar o Hybrid Engine
+        run: __INSTALL__
+      - name: Nota da branch base
+        run: |
+          git checkout --quiet --detach HEAD^1
+          $HYBRID health . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base.json" > /dev/null
+          cp "$RUNNER_TEMP/hybrid-base.json" "$RUNNER_TEMP/hybrid-base-copy.json"
+          git checkout --quiet --detach "$GITHUB_SHA"
+      - name: Resumo desta PR
+        run: |
+          $HYBRID health . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base.json" > "$RUNNER_TEMP/hybrid-health.md"
+          $HYBRID check . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base-copy.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Comentar a nota na PR
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          body="$RUNNER_TEMP/hybrid-comment.md"
+          {
+            echo "<!-- hybrid-check -->"
+            echo "__COMMENT_TITLE__"
+            echo
+            cat "$RUNNER_TEMP/hybrid-health.md"
+            echo "__COMMENT_LINK__: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+          } > "$body"
+          existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \\
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- hybrid-check -->"))) | .id' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$existing" -F body=@"$body" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@"$body" > /dev/null
+          fi
+""",
+}
+PR_SUMMARY["en"] = (PR_SUMMARY["pt"]
+                    .replace("# Resumo do Hybrid Engine em cada PR: a nota de saúde e o que mudou em relação à branch base.",
+                             "# Hybrid Engine summary on every PR: the health score and what changed against the base branch.")
+                    .replace("# Só lê o projeto. Não reprova a PR, não executa o código do projeto e não usa segredos.",
+                             "# Read-only. It never fails the PR, runs no project code and uses no secrets.")
+                    .replace("# O resumo completo fica na página da execução; a nota entra como um comentário na PR.",
+                             "# The full summary is on the run page; the score is posted as one PR comment.")
+                    .replace("  resumo:", "  summary:")
+                    .replace("Preparar o Hybrid Engine", "Set up Hybrid Engine")
+                    .replace("Nota da branch base", "Score of the base branch")
+                    .replace("Resumo desta PR", "Summary of this PR")
+                    .replace("Comentar a nota na PR", "Post the score on the PR"))
+PR_SUMMARY_WORDS = {
+    "pt": ("### Hybrid check: nota desta PR comparada com a branch base", "Resumo completo"),
+    "en": ("### Hybrid check: this PR's score compared with the base branch", "Full summary"),
+}
+PACKAGE_URL = "git+https://github.com/americashowspy-create/hybrid-engine.git"
+
+
+def pr_summary_workflow(lang: str = "pt", *, from_checkout: bool = False) -> str:
+    """Workflow that shows the health score, and its change against the base branch, on every PR.
+
+    Target projects install the released tag of this version. ``from_checkout`` is for this
+    repository itself, which audits a PR with the code that PR carries.
+    """
+    title, link = PR_SUMMARY_WORDS[lang]
+    if from_checkout:
+        run = "python -m hybrid_engine"
+        install = ('|\n          cp -r hybrid_engine "$RUNNER_TEMP/hybrid_engine"\n'
+                   '          echo "PYTHONPATH=$RUNNER_TEMP" >> "$GITHUB_ENV"')
+    else:
+        run = "hybrid"
+        install = f'python -m pip install --quiet "{PACKAGE_URL}@v{__version__}"'
+    return (PR_SUMMARY[lang].replace("__RUN__", run).replace("__LANG__", lang).replace("__INSTALL__", install)
+            .replace("__COMMENT_TITLE__", title).replace("__COMMENT_LINK__", link))
+
+
 def _files(name: str, stack: str, mode: str, lang: str) -> dict[str, str]:
     files = {
         ".gitignore": GITIGNORE_COMMON + GITIGNORE_STACK[stack],
@@ -379,6 +487,7 @@ def _files(name: str, stack: str, mode: str, lang: str) -> dict[str, str]:
     }
     if stack in CI:
         files[".github/workflows/ci.yml"] = CI[stack]
+    files[".github/workflows/hybrid-check.yml"] = pr_summary_workflow(lang)
     return files
 
 
