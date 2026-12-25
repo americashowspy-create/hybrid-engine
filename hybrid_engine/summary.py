@@ -34,7 +34,8 @@ RULES_PT = {
     "ENV_FILE_TRACKED_PUBLIC": (
         "Arquivo .env no Git só com variáveis públicas",
         "O arquivo está no Git, mas todas as variáveis têm prefixo público (como VITE_ ou NEXT_PUBLIC_), que já vai "
-        "para o navegador de quem visita o site. O risco é um valor secreto entrar ali depois.",
+        "para o navegador de quem visita o site. O risco é um valor secreto entrar ali depois, ou já ter passado por "
+        "ali: só o arquivo atual é olhado, não o histórico do Git.",
         "Confirme que nenhum valor é secreto. Só pare de rastrear o arquivo depois de configurar as mesmas variáveis "
         "no serviço de publicação: projetos criados no Lovable, por exemplo, dependem dele para publicar."),
     "ENV_FILE_NOT_IGNORED": (

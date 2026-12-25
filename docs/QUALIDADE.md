@@ -131,4 +131,4 @@ O que ele faz, a cada PR:
 
 O que ele não faz: não reprova a PR, não executa o código nem os testes do projeto, não usa segredos e não altera arquivos. A única permissão de escrita é a de comentar na PR. Em PR vinda de um fork, o GitHub não dá essa permissão; nesse caso só o resumo da execução é gerado. O comentário traz só a tabela da nota, sem nomes de arquivos.
 
-O arquivo instala a versão indicada na linha `pip install ...@vX.Y.Z`. Para acompanhar uma versão nova do Hybrid Engine, troque esse número.
+O arquivo instala a versão indicada na linha `pip install ...@vX.Y.Z`. Para acompanhar uma versão nova do Hybrid Engine, troque esse número. Uma tag pode ser movida por quem administra o repositório; para fixar de forma rígida, troque a tag pelo SHA do commit.

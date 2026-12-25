@@ -90,7 +90,8 @@ GUIDANCE = {
         "and obtain separate authorization to rotate every credential it contained; removing the file does not revoke them.",
         "The file is untracked and ignored, and rotation of each exposed credential is recorded privately."),
     "ENV_FILE_TRACKED_PUBLIC": (
-        "An environment file is recorded in the Git index, and every variable in it carries a public browser prefix.",
+        "An environment file is recorded in the Git index, and every variable in it carries a public browser prefix. "
+        "Only the current file is read; earlier versions in the Git history are not.",
         "Confirm that none of those values is secret: everything under a public prefix reaches every visitor. "
         "Prefer a value-free example file in Git. Stop tracking the file only after the same variables are set in "
         "the hosting service, because some projects build from the tracked file.",

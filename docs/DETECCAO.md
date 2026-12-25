@@ -51,7 +51,7 @@ O resumo traz, nesta ordem: situação e cobertura, **Corrigir primeiro** (crít
 
 **Os valores nunca são lidos.** Um `.env` fora do Git **não é aberto**. De um `.env` que já está no Git, e portanto já faz parte do repositório, só os **nomes** das variáveis são lidos, para graduar o alerta (desde a v0.17.0): o que vem depois do `=` é descartado na hora e não é guardado, comparado nem contado, e os nomes também não aparecem no relatório. Um nome com prefixo público que pareça credencial privilegiada (`SERVICE_ROLE`, `SECRET`, `PRIVATE`, `PASSWORD`, `DATABASE_URL`) mantém o alerta crítico.
 
-Variável com prefixo público vai para o navegador de quem visita o site de qualquer forma; por isso o alerta cai para médio. Antes de parar de rastrear o arquivo, confirme se a publicação depende dele: projetos criados no Lovable, por exemplo, publicam a partir do `.env` do repositório.
+Variável com prefixo público vai para o navegador de quem visita o site de qualquer forma; por isso o alerta cai para médio. Só o arquivo atual é olhado: versões antigas dele, no histórico do Git, não são conferidas. Antes de parar de rastrear o arquivo, confirme se a publicação depende dele: projetos criados no Lovable, por exemplo, publicam a partir do `.env` do repositório.
 
 A verificação lê o índice do Git (versões 2 e 3) e as regras do `.gitignore`, sem executar o `git`. O relatório aponta a **pasta** onde o arquivo está, não o nome dele. Modelos como `.env.example`, `.env.sample` e `.env.template` não contam.
 

@@ -413,6 +413,14 @@ class PortableReaderTests(Case):
             with self.assertRaises(OSError), source_io.scan_directory(self.root, "src/a.ts"):
                 pass
 
+    def test_a_component_can_never_restart_the_path_or_name_a_drive(self):
+        self.write("src/a.ts", "export const a = 1;\n")
+        for parts in (("\\", "src", "a.ts"), ("/", "src", "a.ts"), ("src/a.ts",), ("src\\a.ts",), ("C:", "src", "a.ts"),
+                      ("src", "a.ts:stream"), ("src", ""), ("..", "a.ts"), (".", "src", "a.ts")):
+            with self.subTest(parts=parts), self.assertRaises(OSError):
+                source_io._portable_path(self.root, parts, directory=False)
+        self.assertTrue(source_io._portable_path(self.root, ("src", "a.ts"), directory=False)[0].endswith("a.ts"))
+
     @unittest.skipUnless(can_symlink(), "symbolic links are not permitted here")
     def test_links_are_refused_and_left_out_of_the_listing(self):
         outside = Path(self.tmp.name) / "outside"
@@ -504,6 +512,16 @@ class NativeWindowsTests(Case):
         self.assertEqual((code, err), (0, ""))
         self.assertIn("- Arquivos analisados: **3**", out)
         self.assertIn("`src/run.js:1`", out)
+
+    def test_rooted_and_drive_paths_cannot_leave_the_project(self):
+        self.write("src/a.ts", "export const a = 1;\n")
+        for relative in ("/Windows/win.ini", "\\Windows\\win.ini", "C:/Windows/win.ini", "C:Windows", "//localhost/c$/Windows/win.ini",
+                         "src/../../outside.ts", "src/a.ts:stream"):
+            with self.subTest(relative=relative), self.assertRaises((OSError, ValueError)):
+                source_io.read_source(self.root, relative, 10_000)
+            with self.subTest(relative=relative, call="stat_size"), self.assertRaises((OSError, ValueError)):
+                source_io.stat_size(self.root, relative)
+        self.assertEqual(source_io.read_source(self.root, "src/a.ts", 100).rstrip(), b"export const a = 1;")
 
     def test_junction_is_left_out_and_never_read_through(self):
         import _winapi

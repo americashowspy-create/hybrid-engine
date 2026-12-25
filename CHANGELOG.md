@@ -399,7 +399,7 @@ Evidências, resultados reais dos testes e ressalvas: docs/EXECUTION_PLAN.md.
 
 Movido do README. Descreve o que foi testado em cada versão, na época.
 
-**v0.17.0 — experiência de uso:** __VALIDATION__
+**v0.17.0 — experiência de uso:** 467 testes aprovados localmente em Python 3.11, 3.12 e 3.13 (5 deles só rodam no Windows), e de novo com o leitor portátil forçado. No GitHub Actions, a suíte inteira passou também em um executor Windows; lá ficam marcados como não aplicáveis os 46 testes do Guardian e os que usam recursos só de POSIX. O `check` foi exercitado, somente leitura, em três projetos reais e privados: em um deles o alerta do `.env` passou de crítico para médio e o motivo da análise incompleta apareceu com o nome do arquivo. O workflow de nota em PR rodou na própria PR desta versão. **Não testado:** Guardian no Windows, relatórios de outras ferramentas além do Semgrep, e o workflow de PR dentro de outro projeto.
 
 **v0.16.0 — simplificação:** 382 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão (6 novos). O comando `check` foi exercitado, somente leitura, em três projetos reais e privados. A atualização de um projeto com Guardian 0.15.0 foi exercitada de ponta a ponta. O resultado do CI hospedado deve ser conferido na PR.
 

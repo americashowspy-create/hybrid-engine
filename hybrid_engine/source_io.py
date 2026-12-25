@@ -47,8 +47,9 @@ def _portable_path(root: Path, parts: tuple, *, directory: bool) -> tuple[str, o
     if is_link(metadata) or not stat.S_ISDIR(metadata.st_mode):
         raise OSError('Root is not a plain directory')
     for index, part in enumerate(parts):
-        # A colon would select a drive or an alternate data stream on Windows.
-        if ':' in part or part in ('', '.', '..'):
+        # A colon would select a drive or an alternate data stream on Windows, and a separator
+        # would restart the path at the drive root ("/x" is rooted there, yet not absolute).
+        if part in ('', '.', '..') or any(character in part for character in ':/\\'):
             raise OSError('Unsupported path component')
         current = os.path.join(current, part)
         metadata = os.lstat(current)
