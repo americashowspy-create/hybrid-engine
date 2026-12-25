@@ -4,17 +4,17 @@
 
 O Hybrid Engine lê o código do projeto e mostra credenciais expostas, riscos no banco, código arriscado, arquivos sem uso e sinais de lentidão, em ordem de prioridade. Também traz um protocolo para que agentes de IA (Claude Code, Codex, ChatGPT, IDEs) façam auditorias e correções com evidências e com a sua autorização.
 
-Versão `0.16.0` · Python 3.11+ · sem dependências · Licença [MIT](LICENSE) · [English](docs/README_EN.md)
+Versão `0.17.0` · Python 3.11+ · sem dependências · Licença [MIT](LICENSE) · [English](docs/README_EN.md)
 
 ## 🚀 Comece agora
 
-**1. Instale** (macOS ou Linux, com Python 3.11 ou mais novo e Git):
+**1. Instale** (macOS, Linux ou Windows, com Python 3.11 ou mais novo e Git):
 
 ```bash
 python3 -m pip install git+https://github.com/americashowspy-create/hybrid-engine.git
 ```
 
-**No Windows**, use o [WSL](https://learn.microsoft.com/pt-br/windows/wsl/install) e rode os comandos dentro dele. A leitura segura de arquivos ainda não funciona no Windows nativo.
+**No Windows**, escreva `python` no lugar de `python3`. As auditorias funcionam direto no PowerShell. Só o Guardian ainda precisa do [WSL](https://learn.microsoft.com/pt-br/windows/wsl/install).
 
 <details>
 <summary>O pip recusou a instalação, ou você prefere não instalar?</summary>
@@ -54,13 +54,14 @@ Geral: 58 (D)
 Corrigir primeiro
 
 1. Arquivo .env salvo no Git — crítico
-   Por que importa: Um arquivo de ambiente privado está registrado no Git.
-   As senhas e chaves dele podem estar no histórico.
+   Por que importa: Um arquivo de ambiente privado está registrado no Git,
+   e ao menos uma variável dele não tem prefixo público. As senhas e chaves
+   dele podem estar no histórico.
    O que fazer: Pare de rastrear o arquivo, adicione-o ao .gitignore e
    troque todas as chaves que ele continha.
 ```
 
-Cada item é um **indício** para confirmar, não uma falha comprovada. Use `--full` para ver também os itens de prioridade baixa.
+Cada item é um **indício** para confirmar, não uma falha comprovada. Use `--full` para ver também os itens de prioridade baixa. O resumo termina com um pedido pronto para colar no chat do projeto e, se algum arquivo ficou de fora, diz qual e por quê.
 
 ## 🤖 Use com um agente de IA
 
@@ -92,6 +93,8 @@ Troque `OWNER/REPOSITORY` pelo **seu** projeto. O endereço não dá acesso ao a
 | Saber como está o projeto | `hybrid check PASTA` |
 | Entender como ele é organizado | `hybrid map PASTA` |
 | Comparar a nota ao longo do tempo | `hybrid health PASTA --history ~/hybrid-historico/projeto.json` |
+| Ver a nota em cada PR, sem rodar nada | Copie [`examples/github/hybrid-check.yml`](examples/github/hybrid-check.yml) para `.github/workflows/` do projeto ([como funciona](docs/QUALIDADE.md#7-resumo-em-cada-pr)) |
+| Ler o relatório de outra ferramenta (Semgrep) | `hybrid evidence-import --report /tmp/semgrep.sarif --format markdown` |
 | Gerar um relatório completo para um agente | `hybrid project-audit PASTA --output /tmp/auditoria.json --summary /tmp/auditoria.md` |
 | Preparar um projeto novo (prévia; `--apply` cria) | `hybrid new --target PASTA --name "Meu Projeto"` |
 | Manter regras e registros entre agentes | `hybrid guardian init --target PASTA --mode protected` |

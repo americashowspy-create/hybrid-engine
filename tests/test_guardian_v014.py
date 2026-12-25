@@ -20,6 +20,7 @@ def git(root, *args):
     return r.stdout.strip()
 
 
+@unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
 class GuardianV014Tests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -69,7 +70,6 @@ class GuardianV014Tests(unittest.TestCase):
         self.assertIn("--update-docs", blocked["next"][1])
         self.assertEqual(git(self.root, "status", "--porcelain"), "M app.py")
 
-    @unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
     def test_finish_update_docs_and_real_tests(self):
         onboard(self.target, agent="Claude", acknowledge=True, apply=True)
         self.change()
@@ -101,7 +101,6 @@ class GuardianV014Tests(unittest.TestCase):
         self.assertEqual((git(self.root, "status", "--porcelain"), git(self.root, "rev-parse", "HEAD"),
                           self.context("HANDOFF.md")), before)
 
-    @unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
     def test_explicit_test_command_and_files_created_by_tests(self):
         onboard(self.target, agent="Claude", acknowledge=True, apply=True)
         self.change()

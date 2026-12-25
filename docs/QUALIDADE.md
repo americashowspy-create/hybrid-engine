@@ -1,4 +1,4 @@
-# Saneamento, rapidez, mapa da arquitetura e nota de saúde — v0.16.0
+# Saneamento, rapidez, mapa da arquitetura e nota de saúde — v0.17.0
 
 Este guia cobre o que o Hybrid Engine passou a medir além de segurança e banco: código e arquivos sem uso, sinais de lentidão, o desenho do projeto e uma nota para acompanhar a evolução.
 
@@ -27,6 +27,10 @@ python3 -m hybrid_engine health --target /caminho/do/projeto --history ~/hybrid-
 ```
 
 `--output`, `--summary` e `--history` são recusados dentro da pasta auditada: a auditoria não escreve no projeto.
+
+**Quando o resumo diz "incompleta"**, ele diz também o motivo, logo abaixo: qual arquivo ficou de fora e por quê (por exemplo, `src/dados.ts` com 293 KB, acima do limite de 256 KB por arquivo), ou qual limite foi atingido. Um arquivo entre 128 KB e 256 KB passa pelas regras de segurança, mas fica fora da análise de estrutura, e isso também aparece. Enquanto houver arquivo sem ler, a nota fica marcada como provisória.
+
+**O resumo termina com um pedido pronto**, em um bloco de texto, para colar no chat do projeto e pedir a correção do primeiro item. É uma sugestão: quem autoriza a correção é você.
 
 ## 2. Saneamento
 
@@ -114,3 +118,17 @@ Cada área recebe uma nota de 0 a 100 e um conceito de A a E:
 - Dependências Python (`requirements.txt`) não são verificadas quanto ao uso.
 - Peso real da página, tempo de carregamento, plano de consulta e uso de memória exigem medição no ambiente.
 - A nota reflete as regras desta versão. Regras novas podem mudar a nota do mesmo código.
+
+## 7. Resumo em cada PR
+
+Para a nota aparecer em cada PR do projeto, sem ninguém rodar comando, copie [`examples/github/hybrid-check.yml`](../examples/github/hybrid-check.yml) para `.github/workflows/hybrid-check.yml` do projeto. Projetos criados com `hybrid new` já recebem o arquivo.
+
+O que ele faz, a cada PR:
+
+1. Calcula a nota da branch base e a nota da PR, com a mesma versão da ferramenta.
+2. Publica **um comentário** na PR com a tabela da nota e a diferença por área. O comentário é atualizado a cada novo envio, não repetido.
+3. Deixa o resumo completo (o mesmo do `hybrid check`) na página da execução, em "Summary".
+
+O que ele não faz: não reprova a PR, não executa o código nem os testes do projeto, não usa segredos e não altera arquivos. A única permissão de escrita é a de comentar na PR. Em PR vinda de um fork, o GitHub não dá essa permissão; nesse caso só o resumo da execução é gerado. O comentário traz só a tabela da nota, sem nomes de arquivos.
+
+O arquivo instala a versão indicada na linha `pip install ...@vX.Y.Z`. Para acompanhar uma versão nova do Hybrid Engine, troque esse número.

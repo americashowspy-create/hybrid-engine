@@ -22,6 +22,7 @@ def git(root, *args):
     return r.stdout.strip()
 
 
+@unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
 class GuardianTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -328,7 +329,6 @@ class GuardianTests(unittest.TestCase):
         git(self.root, "add", "-A")
         git(self.root, "commit", "-m", "older guardian")
 
-    @unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
     def test_upgrade_preserves_project_content(self):
         self.make_legacy()
         preview = upgrade(str(self.root))
@@ -346,7 +346,6 @@ class GuardianTests(unittest.TestCase):
                          ("keep me", "protected", VERSION))
         self.assertEqual(upgrade(str(self.root))["status"], "UP_TO_DATE")
 
-    @unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
     def test_upgrade_blocks_customized_files_without_consent(self):
         self.make_legacy()
         (self.root / GUARD_SCRIPT).write_text("# our own fork\n")
@@ -356,7 +355,6 @@ class GuardianTests(unittest.TestCase):
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
         self.assertEqual(upgrade(str(self.root), replace_customized=True, apply=True)["status"], "UPGRADED")
 
-    @unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
     def test_upgrade_refuses_default_branch_dirty_files_and_downgrade(self):
         self.make_legacy()
         with (self.root / "AGENTS.md").open("a") as out:

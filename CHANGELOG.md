@@ -1,6 +1,37 @@
 # Changelog
 
-## [Não lançado] — Nota confiável e terminal mais amigável
+## [0.17.0] — Experiência de uso: resumo mais claro, alerta do `.env` calibrado, Windows e nota em cada PR
+
+Nenhuma regra de detecção foi removida. O JSON só ganhou campos novos.
+
+### Resumo do `check`
+
+- **"Incompleta" passa a dizer o motivo.** O resumo nomeia o arquivo que ficou de fora e por
+  quê (por exemplo, 293 KB contra o limite de 256 KB), ou o limite atingido. Arquivo entre
+  128 KB e 256 KB, lido para segurança mas fora da análise de estrutura, também é nomeado.
+  No JSON: `coverage_summary.left_out_examples` e `file_byte_limit`.
+- **Contagem sem ambiguidade.** Auditoria completa mostra só "Arquivos analisados: N". Antes
+  aparecia "198 de 199 elegíveis" quando o arquivo restante tinha sido lido só pela checagem
+  de banco, e "238 de 238" numa auditoria incompleta.
+- **Pedido pronto para colar.** O resumo termina com um bloco de texto para pedir, no chat do
+  projeto, a correção do primeiro item: confirmar antes, menor mudança, branch nova, teste e
+  PR em rascunho. É uma sugestão; não autoriza nada sozinho.
+- **Nome de arquivo estranho não derruba mais a auditoria.** Um arquivo com quebra de linha,
+  `\` ou `:` no nome fazia o comando terminar com erro. Agora ele fica de fora, e o resumo
+  diz isso.
+
+### Alerta do `.env`
+
+- **`.env` salvo no Git é graduado pelos nomes das variáveis.** De um `.env` que o Git já
+  rastreia, só os nomes são lidos; os valores são descartados na hora e nunca aparecem. Se
+  todas as variáveis têm prefixo público (`VITE_`, `NEXT_PUBLIC_` e semelhantes), o alerta
+  passa a ser `ENV_FILE_TRACKED_PUBLIC`, médio, em vez do crítico que limitava a nota a 59.
+  Qualquer outro nome, um nome privilegiado sob prefixo público, ou um arquivo que não dá
+  para interpretar mantém o alerta crítico.
+- **Muda uma promessa antiga:** antes, nenhum `.env` era aberto. Agora isso vale para o
+  `.env` fora do Git. Os valores continuam sem ser lidos em qualquer caso.
+- A orientação avisa para não parar de rastrear o arquivo antes de configurar as variáveis
+  no serviço de publicação: projetos criados no Lovable publicam a partir dele.
 
 ### Nota e leitura
 
@@ -26,15 +57,42 @@
 - **Supressão não é aceita:** um achado silenciado no código fazia o relatório inteiro ser
   recusado. Agora ele entra como os demais (`NEEDS_VALIDATION`) e fica listado em
   `evidence_bridge.sarif_suppressions`. A justificativa escrita não é lida.
+- **Resumo em português:** `--format markdown` mostra ferramenta e versão, achados por
+  gravidade com a regra que acusou cada ponto, os silenciados marcados e um pedido pronto
+  para conferir o primeiro. `--lang en` para inglês. `evidence_bridge.tools` é novo no JSON.
 - **Travas mantidas:** o caminho continua relativo e exato; outras bases, índice de
   artefato e mais de um local por resultado continuam recusados; o nome da ferramenta não
   vira texto livre; todo achado importado continua `suspected`, com o Advisor em `BLOCKED`.
 - Caminho absoluto no relatório é recusado com a orientação de rodar a ferramenta na raiz
   do projeto, sem repetir o caminho na mensagem.
 - Conferido só com o Semgrep 1.190.0, com regras locais e sem rede. Outras ferramentas,
-  pacotes de regras do registro, relatórios grandes e Windows **não foram testados**. Um
-  relatório real não declara escopo, então a importação dele continua `INCOMPLETE`.
-  Detalhes em `docs/ASSESSMENT.md`.
+  pacotes de regras do registro, relatórios grandes e Semgrep no Windows **não foram
+  testados**. Um relatório real não declara escopo, então a importação dele continua
+  `INCOMPLETE`. Detalhes em `docs/ASSESSMENT.md`.
+
+### Windows
+
+- **As auditorias funcionam no Windows nativo, sem WSL.** Onde não existe leitura relativa a
+  descritor, entra um leitor portátil: cada parte do caminho é conferida antes e depois da
+  leitura, e links simbólicos e junções são recusados. É uma conferência em volta da
+  leitura, não um descritor mantido aberto: uma troca feita e desfeita durante a leitura
+  não seria notada.
+- A suíte inteira roda em um executor Windows do GitHub Actions a cada PR. Ficam marcados
+  como não aplicáveis os testes com recursos só de POSIX e os do **Guardian, que ainda não
+  foi adaptado ao Windows nativo** (codificação e fim de linha dos arquivos). Para o
+  Guardian, use o WSL.
+- No Linux, a suíte inteira roda também com o leitor portátil forçado.
+- Saída no terminal com página de código antiga troca o caractere que não existe nela, em
+  vez de terminar com erro. Arquivos gravados com `--output` e `--summary` seguem em UTF-8.
+
+### Nota em cada PR
+
+- **`examples/github/hybrid-check.yml`**: workflow que calcula a nota da branch base e a da
+  PR e publica um comentário com a tabela e a diferença por área; o resumo completo fica na
+  página da execução. Não reprova a PR, não executa código do projeto e não usa segredos.
+  A única permissão de escrita é a de comentar na PR.
+- Projetos criados com `hybrid new` já recebem o arquivo. Este repositório usa o mesmo
+  workflow nas próprias PRs.
 
 ### Terminal
 
@@ -45,22 +103,20 @@
 - `hybrid --help` agrupa os comandos por uso.
 - `hybrid new` mostra um texto legível no terminal. Com a saída redirecionada continua em
   JSON; `--format text|json` escolhe.
-- No Windows sem WSL, os comandos locais explicam que a leitura segura de arquivos não existe
-  ali, em vez de terminar sem ler nada.
 
 ### Documentação
 
 - `README.md` reorganizado: instalação, um comando e um exemplo de resultado vêm primeiro. O
   registro de validação por versão passou para o fim deste arquivo.
-
-### Documentação
-
 - **Plano de validação de segurança** (`docs/SECURITY_VALIDATION_ROADMAP.md`): separa o que
   existe (importação offline de relatórios, desde a v0.10.0) do que é só proposta (fases B,
   C e D). Uma fase só começa com necessidade real apontada pelo responsável, a etapa
   anterior funcionando com relatórios reais e autorização específica; nenhuma cria regra,
-  comando ou dependência obrigatória. Registra, como próximo passo, a falha da importação
-  reproduzida com relatórios reais do Semgrep 1.190.0. Nenhum código muda.
+  comando ou dependência obrigatória.
+
+### Guardian
+
+- Sem mudanças: continua na versão 0.16.0. Projetos que já estão nela não precisam atualizar.
 
 ## [0.16.0] — Simplificação: um comando de entrada, menos regras, menos ruído
 
@@ -342,6 +398,8 @@ Evidências, resultados reais dos testes e ressalvas: docs/EXECUTION_PLAN.md.
 ## Registro de validação por versão
 
 Movido do README. Descreve o que foi testado em cada versão, na época.
+
+**v0.17.0 — experiência de uso:** __VALIDATION__
 
 **v0.16.0 — simplificação:** 382 testes aprovados localmente em Python 3.11, 3.12 e 3.13 na branch da versão (6 novos). O comando `check` foi exercitado, somente leitura, em três projetos reais e privados. A atualização de um projeto com Guardian 0.15.0 foi exercitada de ponta a ponta. O resultado do CI hospedado deve ser conferido na PR.
 

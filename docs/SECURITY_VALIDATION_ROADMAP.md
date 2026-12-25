@@ -1,6 +1,6 @@
 # Security Validation + Pentest Gate — roadmap
 
-> **Status after v0.16.0 (reviewed 2026-12-23; Phase A fixed for real Semgrep reports on 2026-12-24, not yet released): Phase A shipped in v0.10.0; Phases B, C and D are proposals and are not implemented.** This page records the architecture and admission gates for the remaining phases. It does not enable scanners, install skills, authorize active tests, or modify the current `hybrid assess` behavior. Follow [Issue #14](https://github.com/americashowspy-create/hybrid-engine/issues/14) for scope and acceptance criteria.
+> **Status at v0.17.0 (reviewed 2026-12-23; Phase A fixed for real Semgrep reports in v0.17.0): Phase A shipped in v0.10.0; Phases B, C and D are proposals and are not implemented.** This page records the architecture and admission gates for the remaining phases. It does not enable scanners, install skills, authorize active tests, or modify the current `hybrid assess` behavior. Follow [Issue #14](https://github.com/americashowspy-create/hybrid-engine/issues/14) for scope and acceptance criteria.
 
 ## Why this belongs in Hybrid Engine
 
@@ -34,7 +34,7 @@ Until then, the command names under "Proposed opt-in command semantics" are plac
 
 ### Phase A and real tool reports
 
-On 2026-12-23 and 2026-12-24, `evidence-import` at v0.16.0 **rejected** unmodified SARIF reports produced by Semgrep 1.190.0 (local rules, run offline on throwaway sample files), and what it did import after edits by hand lost information. The cause was the supported subset, not the reports. It was fixed on 2026-12-24 (unreleased, after v0.16.0):
+On 2026-12-23 and 2026-12-24, `evidence-import` at v0.16.0 **rejected** unmodified SARIF reports produced by Semgrep 1.190.0 (local rules, run offline on throwaway sample files), and what it did import after edits by hand lost information. The cause was the supported subset, not the reports. It was fixed in v0.17.0:
 
 | In a real Semgrep report | At v0.16.0 | After the fix |
 | --- | --- | --- |

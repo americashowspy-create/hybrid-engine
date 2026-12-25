@@ -66,7 +66,11 @@ arquivos regulares enumerados, incluindo excluídos intencionalmente),
 `eligible_files` (tipos e tamanho aceitos), `assigned_files` (atribuídos à
 análise estática), `unassigned_files` (fora do lote, ou fora da primeira
 seleção quando `--no-auto-scope`), `general_files_scanned`,
-`db_files_scanned` e `effective_status`. Arquivos atribuídos **não** são
+`db_files_scanned` e `effective_status`. Desde a v0.17.0 há também
+`left_out_examples` (até cinco arquivos que não foram lidos, com `reason`
+`OVERSIZED` ou `UNREADABLE` e o tamanho em KB; arquivos `.env` privados nunca
+entram aqui) e `file_byte_limit`. O resumo legível usa esses campos para dizer
+qual arquivo ficou de fora e por quê. Arquivos atribuídos **não** são
 prova de execução dinâmica; o DB Guard possui seleção independente na primeira
 passagem. Se a enumeração truncar, totais de arquivos não visitados são
 desconhecidos e a cobertura permanece `INCOMPLETE`.

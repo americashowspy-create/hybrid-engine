@@ -1,4 +1,5 @@
 """v0.15: the new-project command and the Guardian credential gate."""
+import os
 import base64
 import contextlib
 import io
@@ -93,6 +94,7 @@ class NewProjectTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
 
 
+@unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
 class CredentialGateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

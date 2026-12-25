@@ -250,8 +250,12 @@ python3 -m hybrid_engine evidence-import --report /tmp/semgrep.sarif --format ma
   outra pasta, eles saem diferentes dos do projeto, sem aviso. Com alvo absoluto, o
   Semgrep grava caminho absoluto, e a importação recusa.
 - Todo achado entra como `suspected` / NEEDS_VALIDATION, e o `advise` devolve
-  `BLOCKED` até uma revisão independente. O JSON traz a regra da ferramenta em
-  `provenance[].external_rule`; o resumo em Markdown não a mostra.
+  `BLOCKED` até uma revisão independente.
+- `--format markdown` imprime um resumo em português (`--lang en` para inglês):
+  ferramenta e versão, achados por gravidade com a regra da ferramenta, os
+  silenciados marcados e um pedido pronto para conferir o primeiro achado. O
+  JSON continua sendo a fonte para agentes (`provenance[].external_rule`,
+  `evidence_bridge.tools`).
 - Conferido com saída real e sem alteração do Semgrep 1.190.0, com regras locais e
   sem rede: severidades ERROR/WARNING/INFO e CRITICAL/HIGH/MEDIUM/LOW, arquivos
   Python e TypeScript, caminho com espaço e com acento, regra de taint, arquivo

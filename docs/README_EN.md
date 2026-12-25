@@ -2,7 +2,7 @@
 
 **From a plain-language request to a reviewable pull request, with explicit risk and verification gates.**
 
-Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.16.0, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
+Hybrid Engine is an **agent-, interface-, and provider-neutral workflow (v0.17.0, open source under MIT)** that combines its own implementation of planning, systematic debugging, review, safety gates and evidence-based delivery. It helps an authorized coding agent inspect repositories, establish scope, prepare a small patch, report evidence and open a **draft PR** when permitted.
 
 **[Português](../README.md)** · [Portable agent protocol](../AGENTS.md) · [ChatGPT AUTO guide](CHATGPT_AUTO.md) · [Security](SECURITY.md) · [Contribution guide](../CONTRIBUTING.md)
 
@@ -35,6 +35,15 @@ Report blocked permissions and missing tools explicitly.
 ```
 
 A URL grants neither execution tools nor repository access. Read-only integrations cannot create PRs by themselves. This protocol does **not** mean every agent platform has completed independent integration testing.
+
+## v0.17.0 — clearer results, more places it runs
+
+- **Clearer summary:** an incomplete audit names the files left out and why; the summary ends with a request the user can paste into the project's chat for the first item.
+- **`.env` alert graded by variable names:** of a `.env` that Git tracks, only the variable names are read (never values). All names under a public browser prefix give `ENV_FILE_TRACKED_PUBLIC` (medium) instead of the critical alert. A `.env` outside Git is still never opened.
+- **Imported reports:** real Semgrep 1.190.0 SARIF imports unmodified, and `evidence-import --format markdown` prints a readable summary (Portuguese by default, `--lang en`). Only Semgrep was tested.
+- **Native Windows:** the audit commands work without WSL, through a portable reader that checks links and junctions before and after each read. The Guardian is not adapted to native Windows yet.
+- **Score on every PR:** `examples/github/hybrid-check.yml` posts the health score and its change against the base branch as one PR comment. It never fails the PR.
+- An odd file name (line break, backslash or colon) no longer stops the whole audit.
 
 ## v0.16.0 — simpler to use
 

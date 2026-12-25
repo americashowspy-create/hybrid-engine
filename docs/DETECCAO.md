@@ -1,4 +1,4 @@
-# Detecção, exceções e relatório legível — v0.16.0
+# Detecção, exceções e relatório legível — v0.17.0
 
 Este guia descreve o que a auditoria estática procura, como marcar um falso positivo com justificativa e como obter o resumo em português.
 
@@ -45,10 +45,15 @@ O resumo traz, nesta ordem: situação e cobertura, **Corrigir primeiro** (crít
 
 | Regra | Indício |
 | --- | --- |
-| `ENV_FILE_TRACKED` | Um `.env` privado está registrado no índice do Git. As chaves dele podem estar no histórico |
+| `ENV_FILE_TRACKED` | Um `.env` privado está no índice do Git e ao menos uma variável dele não tem prefixo público (ou o arquivo não pôde ser interpretado). As chaves dele podem estar no histórico. **Crítico** |
+| `ENV_FILE_TRACKED_PUBLIC` | Um `.env` está no índice do Git, mas todas as variáveis têm prefixo público (`VITE_`, `NEXT_PUBLIC_`, `PUBLIC_`, `REACT_APP_`, `EXPO_PUBLIC_`, `NUXT_PUBLIC_`, `GATSBY_`, `VUE_APP_`). **Médio** |
 | `ENV_FILE_NOT_IGNORED` | Um `.env` privado existe e nenhuma regra do `.gitignore` o cobre |
 
-O arquivo `.env` **nunca é aberto**. A verificação lê apenas o índice do Git (versões 2 e 3) e as regras do `.gitignore`, sem executar o `git`. O relatório aponta a **pasta** onde o arquivo está, não o nome dele. Modelos como `.env.example`, `.env.sample` e `.env.template` não contam.
+**Os valores nunca são lidos.** Um `.env` fora do Git **não é aberto**. De um `.env` que já está no Git, e portanto já faz parte do repositório, só os **nomes** das variáveis são lidos, para graduar o alerta (desde a v0.17.0): o que vem depois do `=` é descartado na hora e não é guardado, comparado nem contado, e os nomes também não aparecem no relatório. Um nome com prefixo público que pareça credencial privilegiada (`SERVICE_ROLE`, `SECRET`, `PRIVATE`, `PASSWORD`, `DATABASE_URL`) mantém o alerta crítico.
+
+Variável com prefixo público vai para o navegador de quem visita o site de qualquer forma; por isso o alerta cai para médio. Antes de parar de rastrear o arquivo, confirme se a publicação depende dele: projetos criados no Lovable, por exemplo, publicam a partir do `.env` do repositório.
+
+A verificação lê o índice do Git (versões 2 e 3) e as regras do `.gitignore`, sem executar o `git`. O relatório aponta a **pasta** onde o arquivo está, não o nome dele. Modelos como `.env.example`, `.env.sample` e `.env.template` não contam.
 
 ### Banco de dados
 
