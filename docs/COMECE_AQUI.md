@@ -1,4 +1,4 @@
-# Comece aqui — Hybrid Engine v0.16.0
+# Comece aqui — Hybrid Engine v0.17.0
 
 Guia para quem quer testar o Hybrid Engine público **sem precisar entender a implementação em Python**.
 
@@ -120,7 +120,9 @@ hybrid --version
 hybrid check --target /caminho/do/projeto
 ```
 
-O último comando é o **único que você precisa decorar**. Ele imprime um **resumo em português**, com a **nota de saúde** por área, os itens agrupados em "Corrigir primeiro" e "Corrigir depois", a manutenção de prioridade baixa em uma linha (use `--full` para a lista) e um resumo do mapa do projeto. Ele só lê os arquivos; não altera nada.
+No Windows, escreva `python` no lugar de `python3`; as auditorias funcionam direto no PowerShell (o Guardian ainda precisa do WSL).
+
+O último comando é o **único que você precisa decorar**. Ele imprime um **resumo em português**, com a **nota de saúde** por área, os itens agrupados em "Corrigir primeiro" e "Corrigir depois", a manutenção de prioridade baixa em uma linha (use `--full` para a lista) e um resumo do mapa do projeto. No fim vem um pedido pronto para colar no chat do projeto. Ele só lê os arquivos; não altera nada.
 
 Dois comandos complementares, também somente leitura: `hybrid map --target /caminho/do/projeto` mostra o desenho do projeto, e `hybrid health --target /caminho/do/projeto --history ~/hybrid-historico/projeto.json` grava a nota para você comparar depois. Veja [Qualidade e nota de saúde](QUALIDADE.md). Veja [o que é detectado e como marcar um falso positivo](DETECCAO.md).
 

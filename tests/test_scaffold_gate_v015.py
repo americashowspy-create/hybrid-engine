@@ -1,4 +1,5 @@
 """v0.15: the new-project command and the Guardian credential gate."""
+import os
 import base64
 import contextlib
 import io
@@ -40,12 +41,12 @@ class NewProjectTests(unittest.TestCase):
         result = new_project(self.root, "Loja Nova", apply=True)
         self.assertEqual((result["status"], result["guardian"]), ("CREATED", "INSTALLED"))
         self.assertEqual(git(self.root, "branch", "--show-current"), "main")
-        ignore = (self.root / ".gitignore").read_text()
+        ignore = (self.root / ".gitignore").read_text(encoding="utf-8")
         self.assertIn(".env\n", ignore)
         self.assertIn("!.env.example", ignore)
         self.assertIn("node_modules/", ignore)
-        self.assertIn("# Requisitos — Loja Nova", (self.root / "docs/REQUISITOS.md").read_text())
-        self.assertIn(".hybrid-guardian/context/", (self.root / "README.md").read_text())
+        self.assertIn("# Requisitos — Loja Nova", (self.root / "docs/REQUISITOS.md").read_text(encoding="utf-8"))
+        self.assertIn(".hybrid-guardian/context/", (self.root / "README.md").read_text(encoding="utf-8"))
         self.assertTrue((self.root / ".hybrid-guardian/guardian.py").is_file())
         state = status(str(self.root))
         self.assertEqual((state["status"], state["head"], state["warnings"]), ("INSTALLED", None, []))
@@ -65,12 +66,12 @@ class NewProjectTests(unittest.TestCase):
         (self.root / ".gitignore").write_text("x\n")
         first = new_project(self.root, "Meu", stack="python", mode="none", lang="en", apply=True)
         self.assertEqual(sorted(first["existing_files_kept"]), [".gitignore", "README.md"])
-        self.assertEqual(((self.root / "README.md").read_text(), (self.root / ".gitignore").read_text()),
+        self.assertEqual(((self.root / "README.md").read_text(encoding="utf-8"), (self.root / ".gitignore").read_text(encoding="utf-8")),
                          ("# Meu\n", "x\n"))
         self.assertEqual(first["guardian"], "NOT_REQUESTED")
         self.assertFalse((self.root / ".hybrid-guardian").exists())
-        self.assertIn("unittest discover", (self.root / ".github/workflows/ci.yml").read_text())
-        self.assertIn("# Requirements — Meu", (self.root / "docs/REQUISITOS.md").read_text())
+        self.assertIn("unittest discover", (self.root / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+        self.assertIn("# Requirements — Meu", (self.root / "docs/REQUISITOS.md").read_text(encoding="utf-8"))
         second = new_project(self.root, "Meu", stack="python", mode="none", lang="en", apply=True)
         self.assertEqual(second["files_to_create"], [])
         generic = new_project(Path(self.tmp.name) / "g", "G", stack="generic", mode="none")
@@ -93,6 +94,7 @@ class NewProjectTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
 
 
+@unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
 class CredentialGateTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -117,11 +119,11 @@ class CredentialGateTests(unittest.TestCase):
         (self.root / name).write_text(text)
         for doc in ("HANDOFF.md", "CURRENT_STATE.md"):
             path = self.root / ".hybrid-guardian/context" / doc
-            path.write_text(path.read_text() + "\n- change\n")
+            path.write_text(path.read_text(encoding="utf-8") + "\n- change\n")
 
     def test_clean_change_and_pre_existing_credential_pass(self):
         self.ready("export const a = 2;\n")
-        (self.root / "src/legacy.ts").write_text((self.root / "src/legacy.ts").read_text() + "export const b = 1;\n")
+        (self.root / "src/legacy.ts").write_text((self.root / "src/legacy.ts").read_text(encoding="utf-8") + "export const b = 1;\n")
         save_checkpoint(self.target, "main", "ok", apply=True)
         self.assertEqual(verify(self.target, "main")["status"], "PASSED")
 
@@ -185,7 +187,7 @@ class CredentialGateTests(unittest.TestCase):
         save_checkpoint(self.target, "main", "y", apply=True)
         self.assertEqual(verify(self.target, "main")["status"], "BLOCKED")
         policy_path = self.root / ".hybrid-guardian/policy.json"
-        policy = json.loads(policy_path.read_text())
+        policy = json.loads(policy_path.read_text(encoding="utf-8"))
         policy["secret_gate"] = False
         policy_path.write_text(json.dumps(policy, indent=2) + "\n")
         save_checkpoint(self.target, "main", "z", apply=True)

@@ -25,7 +25,7 @@ class BridgeCLI(unittest.TestCase):
             status, result = self.invoke(["gh-workorder", "--repo", "acme/demo",
                                           "--goal", "HYBRID DEBUG", "--output", str(output)])
             self.assertEqual(status, 0)
-            self.assertEqual(result, json.loads(output.read_text()))
+            self.assertEqual(result, json.loads(output.read_text(encoding="utf-8")))
             self.assertEqual(handler.call_args.kwargs["ref"], None)
 
     def test_execute_preview_is_default(self):

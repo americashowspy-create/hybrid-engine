@@ -63,6 +63,7 @@ class EnumerationTests(unittest.TestCase):
             self.assertEqual(result.entries_examined, 1)
             self.assertFalse(result.truncated)
 
+    @unittest.skipIf(os.name == "nt", "this test builds a fixture that only POSIX file systems allow")
     def test_symlink_and_fifo_are_distinct_exclusions(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -76,7 +77,7 @@ class EnumerationTests(unittest.TestCase):
 
     def test_enumeration_permission_error(self):
         with tempfile.TemporaryDirectory() as temp, patch(
-                'hybrid_engine.enumeration.os.scandir', side_effect=PermissionError):
+                'hybrid_engine.source_io.os.scandir', side_effect=PermissionError):
             result = enumerate_tree(Path(temp), SKIP_DIRS)
             self.assertEqual(result.errors, 1)
             self.assertFalse(result.truncated)

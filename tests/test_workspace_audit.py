@@ -113,7 +113,7 @@ class WorkspaceAuditTests(unittest.TestCase):
                 rc = main(["project-audit", "--target", str(root), "--output", str(output_path)])
             self.assertEqual(rc, 0)
             summary = json.loads(output.getvalue())
-            details = json.loads(output_path.read_text())
+            details = json.loads(output_path.read_text(encoding="utf-8"))
             self.assertEqual(summary["partitions"], 2)
             self.assertEqual(summary["workspace_coverage"], "BOUNDED_COMPLETE")
             self.assertEqual(details["workspace"]["coverage"]["eligible_files"], 252)
@@ -121,7 +121,7 @@ class WorkspaceAuditTests(unittest.TestCase):
                 rc = main(["project-audit", "--target", str(root), "--no-auto-scope",
                            "--output", str(output_path)])
             self.assertEqual(rc, 0)
-            self.assertNotIn("workspace", json.loads(output_path.read_text()))
+            self.assertNotIn("workspace", json.loads(output_path.read_text(encoding="utf-8")))
             self.assertNotIn("partitions", json.loads(output.getvalue()))
 
     def test_deterministic_under_identical_tree(self):

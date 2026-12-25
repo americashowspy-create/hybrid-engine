@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .assessment import MAX_FILES, assess_project
+from .assessment import MAX_BYTES, MAX_FILES, assess_project
 from .advisor import advise
 from .db_guard import MAX_FILES as DB_MAX_FILES
 from .health import compute_health
@@ -39,6 +39,8 @@ def project_audit(target: Path, *, auto_scope: bool = True,
             "assigned_files": wc["assigned_files"],
             "unassigned_files": wc["unassigned_files"],
             "unreadable_or_oversized_files": wc["unreadable_or_oversized_files"],
+            "left_out_examples": wc["left_out_examples"],
+            "file_byte_limit": MAX_BYTES,
             "private_env_files_excluded": wc["private_env_files_excluded"],
             "general_files_scanned": sum(p["general_files_scanned"]
                                          for p in workspace["partitions"]),

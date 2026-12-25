@@ -197,7 +197,8 @@ class EvidenceBridgeTests(unittest.TestCase):
                     if fmt == 'json':
                         self.assertEqual(json.loads(out.getvalue())['mode'], 'static_read_only')
                     else:
-                        self.assertIn('External evidence claims', out.getvalue())
+                        self.assertIn('# Relatório importado — resumo', out.getvalue())
+                        self.assertIn('`fixture-scanner` 1.0', out.getvalue())
             self.assertEqual(before, sorted(root.iterdir()))
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
                 main(['evidence-import', '--report', str(source), '--output', str(source)])

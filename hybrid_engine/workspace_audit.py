@@ -13,13 +13,14 @@ from .advisor import advise
 from .audit import LOCKFILES, SCANNABLE, SKIP_DIRS
 from .db_guard import MAX_FILES as DB_MAX_FILES, _candidate as db_candidate
 from .enumeration import enumerate_tree
-from .source_io import SourceReader
+from .source_io import SourceReader, stat_size
 
 MAX_PARTITIONS = 16
 MAX_FINDINGS = 1000
 MAX_ORDERS = 1000
 BATCH_SIZE = min(MAX_FILES, DB_MAX_FILES)
 MAX_MANIFEST_PATHS = 4096
+MAX_LEFT_OUT_EXAMPLES = 5
 
 
 def eligible_inventory(target: Path) -> tuple:
@@ -54,6 +55,24 @@ def eligible_inventory(target: Path) -> tuple:
             continue
         eligible.append(rel)
     return root, tree, eligible, unreadable, excluded_secret_env
+
+
+def left_out_examples(root: Path, unreadable: list[str]) -> list[dict]:
+    """A few of the files that were not read, so a person can see which and why.
+
+    These are ordinary project paths, the same kind a finding already names. Private
+    env files never reach this list: the inventory drops them before any metadata.
+    """
+    examples = []
+    for rel in sorted(unreadable)[:MAX_LEFT_OUT_EXAMPLES]:
+        try:
+            size = stat_size(root, rel)
+        except (OSError, ValueError):
+            size = None
+        oversized = size is not None and size > MAX_BYTES
+        examples.append({"path": rel, "reason": "OVERSIZED" if oversized else "UNREADABLE",
+                         "kilobytes": -(-size // 1024) if oversized else None})
+    return examples
 
 
 def build_file_manifest(partitions: list[tuple[int, list[str]]],
@@ -107,6 +126,8 @@ def single_pass_coverage(target: Path, assessment: dict, *,
         "assigned_files": len(selected),
         "unassigned_files": len(unassigned),
         "unreadable_or_oversized_files": len(unreadable),
+        "left_out_examples": left_out_examples(root, unreadable),
+        "file_byte_limit": MAX_BYTES,
         "private_env_files_excluded": excluded_secret_env,
         "general_files_scanned": coverage["general_files_scanned"],
         "db_files_scanned": coverage["db_files_scanned"],
@@ -196,6 +217,7 @@ def audit_workspace(target: Path, *, include_manifest: bool = False) -> dict:
             "assigned_files": len(assigned),
             "unassigned_files": unassigned,
             "unreadable_or_oversized_files": skipped_or_unreadable,
+            "left_out_examples": left_out_examples(root, unreadable),
             "private_env_files_excluded": excluded_secret_env,
             "partitions": len(partitions),
             "limits": {"files_per_partition": BATCH_SIZE,

@@ -1,6 +1,6 @@
 # HYBRID AUTO — protocolo universal para agentes de IA
 
-Este fluxo foi introduzido na v0.9 e continua disponível na versão pública **0.16.0**. Para auditorias multidimensionais somente leitura, prefira [PROJECT_AUDIT.md](PROJECT_AUDIT.md). Para a CLI atual, veja o [README](../README.md).
+Este fluxo foi introduzido na v0.9 e continua disponível na versão pública **0.17.0**. Para auditorias multidimensionais somente leitura, prefira [PROJECT_AUDIT.md](PROJECT_AUDIT.md). Para a CLI atual, veja o [README](../README.md).
 
 [README](../README.md) · [Comece aqui](COMECE_AQUI.md) · [Comandos prontos](EXEMPLOS_DE_COMANDOS.md) · [Instruções do agente](../AGENTS.md)
 

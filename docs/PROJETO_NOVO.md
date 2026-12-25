@@ -1,4 +1,4 @@
-# Começar um projeto novo — v0.16.0
+# Começar um projeto novo — v0.17.0
 
 Para quem vai iniciar um projeto e quer que ele nasça organizado: segredos fora do Git, requisitos escritos, verificação automática e o Anjo da Guarda (Hybrid Guardian) desde o primeiro dia.
 
@@ -17,6 +17,7 @@ Para quem vai iniciar um projeto e quer que ele nasça organizado: segredos fora
 | `docs/PLANO.md` | Etapas, da aprovação dos requisitos à publicação, com como conferir cada uma |
 | `.editorconfig` | Formatação básica igual para todas as ferramentas |
 | `.github/workflows/ci.yml` | Lint, testes e build em todo PR (só para `web` e `python`) |
+| `.github/workflows/hybrid-check.yml` | Nota de saúde em cada PR, comparada com a branch base, em um comentário. Não reprova a PR ([detalhes](QUALIDADE.md#7-resumo-em-cada-pr)) |
 | Guardian | Protocolo para agentes, arquitetura, decisões, estado, handoff e o gate de PR |
 
 Regras do comando:

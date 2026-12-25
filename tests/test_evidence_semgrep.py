@@ -151,7 +151,8 @@ class RealSemgrepReportTests(unittest.TestCase):
                 if fmt == 'json':
                     self.assertEqual(len(json.loads(out.getvalue())['findings']), 6)
                 else:
-                    self.assertIn('Semgrep\\-OSS@1\\.190\\.0', out.getvalue())
+                    self.assertIn('- Ferramenta: `Semgrep-OSS` 1.190.0', out.getvalue())
+                    self.assertIn('regra `rules.demo-marker-error` (`Semgrep-OSS`)', out.getvalue())
         self.assertEqual(before, FINDINGS.read_bytes())
 
 

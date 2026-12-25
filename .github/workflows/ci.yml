@@ -31,6 +31,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Test (stdlib)
         run: python -m unittest discover -s tests -v
+      - name: Same suite with the portable reader (the one native Windows uses)
+        if: matrix.python-version == '3.12'
+        run: python tests/run_portable.py
       - name: CLI smoke test
         run: |
           python -m hybrid_engine --help
@@ -66,6 +69,7 @@ jobs:
           python -m hybrid_engine advise --report "$RUNNER_TEMP/hybrid-assessment.json" > /dev/null
           python -m hybrid_engine evidence-import --report tests/fixtures/evidence/native-v1.json --report tests/fixtures/evidence/sarif-2.1.0.json --output "$RUNNER_TEMP/hybrid-evidence.json" > /dev/null
           python -m hybrid_engine advise --report "$RUNNER_TEMP/hybrid-evidence.json" --output "$RUNNER_TEMP/hybrid-advice.json" > /dev/null
+          python -m hybrid_engine evidence-import --report tests/fixtures/evidence/semgrep-1.190.0/findings.sarif --format markdown | grep -q "^# Relatório importado"
           python -c "import json, os; p=os.path.join(os.environ['RUNNER_TEMP'], 'hybrid-advice.json'); d=json.load(open(p)); assert d['status']=='BLOCKED' and d['ready_for_proposal'] is False"
           python -m hybrid_engine gh-audit --help
           python -m hybrid_engine gh-propose --help
@@ -86,3 +90,32 @@ jobs:
         run: |
           python -m hybrid_engine gh-audit --repo "$TARGET_REPOSITORY" --ref main --output /tmp/hybrid-self-audit.json > /dev/null
           python -c "import json; d=json.load(open('/tmp/hybrid-self-audit.json')); assert d['mode']=='remote-read-only' and d['files_scanned'] > 0 and d['tests']['status']=='NOT_RUN'"
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Whole suite on native Windows
+        run: python -m unittest discover -s tests
+      - name: CLI smoke test on native Windows
+        shell: bash
+        run: |
+          python -m hybrid_engine --version
+          python -m hybrid_engine check . --lang en > "$RUNNER_TEMP/check.md"
+          grep -q "^## Health score" "$RUNNER_TEMP/check.md"
+          grep -q "Coverage: \*\*complete within bounds\*\*" "$RUNNER_TEMP/check.md"
+          python -m hybrid_engine check . > "$RUNNER_TEMP/check-pt.md"
+          python -m hybrid_engine project-audit . --output "$RUNNER_TEMP/audit.json" > /dev/null
+          python -c "import json, os; d=json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'audit.json'), encoding='utf-8')); s=d['coverage_summary']; assert s['effective_status']=='BOUNDED_COMPLETE' and s['eligible_files'] > 50 and d['health']['overall'] >= 90 and d['assessment']['coverage']['enumeration']['errors'] == 0, (s, d['health'])"
+          python -m hybrid_engine map . --lang en | grep -q "^# Architecture map"
+          python -m hybrid_engine health . --lang en --history "$RUNNER_TEMP/health.json" > /dev/null
+          python -m hybrid_engine health . --lang en --history "$RUNNER_TEMP/health.json" | grep -q "Since the previous audit"
+          python -m hybrid_engine evidence-import --report tests/fixtures/evidence/semgrep-1.190.0/findings.sarif --format markdown --lang en | grep -q "Semgrep-OSS"
+          python -m hybrid_engine evidence-import --report tests/fixtures/evidence/native-v1.json --output "$RUNNER_TEMP/evidence.json" > /dev/null
+          python -m hybrid_engine advise --report "$RUNNER_TEMP/evidence.json" > /dev/null

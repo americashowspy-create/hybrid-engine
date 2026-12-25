@@ -1,4 +1,5 @@
 """Guardian 0.14: one-step finish, real test evidence, history and restore."""
+import os
 import contextlib
 import io
 import json
@@ -19,6 +20,7 @@ def git(root, *args):
     return r.stdout.strip()
 
 
+@unittest.skipIf(os.name == "nt", "the Guardian is not adapted to native Windows yet; use WSL for it")
 class GuardianV014Tests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -43,7 +45,7 @@ class GuardianV014Tests(unittest.TestCase):
         self.target = str(self.root)
 
     def context(self, name):
-        return (self.root / ".hybrid-guardian/context" / name).read_text()
+        return (self.root / ".hybrid-guardian/context" / name).read_text(encoding="utf-8")
 
     def change(self, value=3):
         (self.root / "app.py").write_text(f"VALUE = {value}\n")
@@ -57,7 +59,7 @@ class GuardianV014Tests(unittest.TestCase):
         edited = self.root / ".hybrid-guardian/context/ARCHITECTURE.md"
         edited.write_text("# Ours\n")
         again = install(self.target, apply=True)
-        self.assertEqual((again["new_files"], edited.read_text()), ([], "# Ours\n"))
+        self.assertEqual((again["new_files"], edited.read_text(encoding="utf-8")), ([], "# Ours\n"))
 
     def test_finish_reports_every_missing_step_at_once(self):
         self.change()
@@ -81,7 +83,7 @@ class GuardianV014Tests(unittest.TestCase):
         for name in ("HANDOFF.md", "CURRENT_STATE.md"):
             self.assertIn("## Work log", self.context(name))
             self.assertIn("— Claude\n\nValor ímpar novo", self.context(name))
-        saved = json.loads((self.root / done["checkpoint"]).read_text())
+        saved = json.loads((self.root / done["checkpoint"]).read_text(encoding="utf-8"))
         self.assertEqual(saved["tests_evidence"]["command"][1:], ["-m", "unittest", "discover", "-s", "tests"])
         self.assertEqual(verify(self.target, "main", ci=True)["status"], "PASSED")
         self.assertEqual(git(self.root, "status", "--porcelain"), "")
@@ -150,7 +152,7 @@ class GuardianV014Tests(unittest.TestCase):
         done = restore(self.target, first_id, apply=True)
         self.assertEqual(done["status"], "RESTORED")
         self.assertEqual(git(self.root, "branch", "--show-current"), f"restore/{first_id}")
-        self.assertEqual((self.root / "app.py").read_text(), "VALUE = 3\n")
+        self.assertEqual((self.root / "app.py").read_text(encoding="utf-8"), "VALUE = 3\n")
         self.assertEqual(git(self.root, "rev-parse", "feature/demo"), second["head"])
         with self.assertRaisesRegex(GuardianError, "already exists"):
             restore(self.target, first_id, apply=True)

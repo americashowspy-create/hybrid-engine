@@ -161,7 +161,7 @@ class AssessmentTests(unittest.TestCase):
                            "--output", str(output)])
             self.assertEqual(rc, 0)
             self.assertIn("Project Assessment", out.getvalue())
-            self.assertEqual(output.read_text(), out.getvalue())
+            self.assertEqual(output.read_text(encoding="utf-8"), out.getvalue())
             self.assertFalse((root / ".hybrid").exists())
             self.assertNotIn("Tests: **PASSED**", out.getvalue())
 

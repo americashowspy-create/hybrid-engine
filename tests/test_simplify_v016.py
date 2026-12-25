@@ -67,8 +67,8 @@ class SimplifyTests(unittest.TestCase):
         _, screen = self.run_cli("project-audit", "--target", str(self.root), "--format", "markdown")
         self.assertIn("repita o comando com `--full`", screen)
         self.run_cli("project-audit", "--target", str(self.root), "--output", str(report), "--summary", str(summary))
-        self.assertIn("`package.json:", summary.read_text())
-        self.assertEqual(project_audit_markdown(project_audit(self.root)), summary.read_text())
+        self.assertIn("`package.json:", summary.read_text(encoding="utf-8"))
+        self.assertEqual(project_audit_markdown(project_audit(self.root)), summary.read_text(encoding="utf-8"))
 
     def test_oversized_lockfile_does_not_make_the_audit_incomplete(self):
         (self.root / "package-lock.json").write_text('{"x": "' + "a" * 400_000 + '"}\n')
@@ -88,7 +88,7 @@ class SimplifyTests(unittest.TestCase):
         subprocess.run(["git", "init", "-q", "-b", "main", str(self.root)], check=True)
         install(str(self.root), apply=True)
         self.assertIn("Do not open\n   a follow-up PR only to record that a PR was merged",
-                      (self.root / "AGENTS.md").read_text())
+                      (self.root / "AGENTS.md").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

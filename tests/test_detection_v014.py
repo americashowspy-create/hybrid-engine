@@ -138,7 +138,8 @@ class RiskyCodeRuleTests(ProjectCase):
 
 
 class EnvExposureTests(ProjectCase):
-    def test_tracked_env_is_critical_and_never_opened_or_named(self):
+    def test_tracked_env_with_a_private_name_is_critical_and_never_named(self):
+        # Since v0.17 a tracked file is opened for its variable names only; see tests/test_ux_v017.py.
         self.write(".env", "TOKEN=" + FILL + "\n")
         self.write("app.py", "print('x')\n")
         self.git("init", "-q", "-b", "main")

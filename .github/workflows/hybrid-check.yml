@@ -1,0 +1,70 @@
+# Resumo do Hybrid Engine em cada PR: a nota de saúde e o que mudou em relação à branch base.
+# Só lê o projeto. Não reprova a PR, não executa o código do projeto e não usa segredos.
+# O resumo completo fica na página da execução; a nota entra como um comentário na PR.
+name: Hybrid check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hybrid-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  resumo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      HYBRID: python -m hybrid_engine
+      HYBRID_LANG: pt
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Preparar o Hybrid Engine
+        run: |
+          cp -r hybrid_engine "$RUNNER_TEMP/hybrid_engine"
+          echo "PYTHONPATH=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Nota da branch base
+        run: |
+          git checkout --quiet --detach HEAD^1
+          $HYBRID health . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base.json" > /dev/null
+          cp "$RUNNER_TEMP/hybrid-base.json" "$RUNNER_TEMP/hybrid-base-copy.json"
+          git checkout --quiet --detach "$GITHUB_SHA"
+      - name: Resumo desta PR
+        run: |
+          $HYBRID health . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base.json" > "$RUNNER_TEMP/hybrid-health.md"
+          $HYBRID check . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base-copy.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Comentar a nota na PR
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          body="$RUNNER_TEMP/hybrid-comment.md"
+          {
+            echo "<!-- hybrid-check -->"
+            echo "### Hybrid check: nota desta PR comparada com a branch base"
+            echo
+            cat "$RUNNER_TEMP/hybrid-health.md"
+            echo "Resumo completo: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+          } > "$body"
+          existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- hybrid-check -->"))) | .id' | head -n 1)
+          if [ -n "$existing" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$existing" -F body=@"$body" > /dev/null
+          else
+            gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@"$body" > /dev/null
+          fi

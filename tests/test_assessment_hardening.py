@@ -11,6 +11,7 @@ from hybrid_engine.source_io import read_source
 
 
 class AssessmentHardeningTests(unittest.TestCase):
+    @unittest.skipIf(os.name == "nt", "this test builds a fixture that only POSIX file systems allow")
     def test_fifo_does_not_block_or_claim_complete(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -39,7 +40,7 @@ class AssessmentHardeningTests(unittest.TestCase):
 
     def test_directory_walk_error_marks_incomplete(self):
         with tempfile.TemporaryDirectory() as temp, patch(
-                'hybrid_engine.enumeration.os.scandir', side_effect=PermissionError('unreadable directory')):
+                'hybrid_engine.source_io.os.scandir', side_effect=PermissionError('unreadable directory')):
             result = assess_project(Path(temp))
             self.assertEqual(result['status'], 'INCOMPLETE')
             self.assertGreater(result['coverage']['inventory_files_skipped'], 0)
@@ -74,6 +75,7 @@ class AssessmentHardeningTests(unittest.TestCase):
             (root / 'app_test.go').write_text('package main')
             self.assertNotIn('NO_TESTS_DETECTED', {f['rule'] for f in assess_project(root)['findings']})
 
+    @unittest.skipIf(os.name == "nt", "this test builds a fixture that only POSIX file systems allow")
     def test_markdown_cannot_inject_html_links_or_headings_via_path(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

@@ -89,6 +89,13 @@ GUIDANCE = {
         "Without printing values, confirm which credentials the file holds. Stop tracking the file, add an ignore rule, "
         "and obtain separate authorization to rotate every credential it contained; removing the file does not revoke them.",
         "The file is untracked and ignored, and rotation of each exposed credential is recorded privately."),
+    "ENV_FILE_TRACKED_PUBLIC": (
+        "An environment file is recorded in the Git index, and every variable in it carries a public browser prefix. "
+        "Only the current file is read; earlier versions in the Git history are not.",
+        "Confirm that none of those values is secret: everything under a public prefix reaches every visitor. "
+        "Prefer a value-free example file in Git. Stop tracking the file only after the same variables are set in "
+        "the hosting service, because some projects build from the tracked file.",
+        "No value in the file is secret, and the project still builds wherever it is deployed."),
     "ENV_FILE_NOT_IGNORED": (
         "A private environment file is not covered by any .gitignore rule.",
         "Add an ignore rule for private environment files and keep a value-free example file for documentation.",
@@ -365,7 +372,8 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
     # Whole-project checks run once, on the unscoped assessment, so that batch
     # limits cannot hide a tracked environment file or an ENABLE statement.
     env_exposure = {"private_env_files": ignored_sensitive, "git_index": "NOT_CHECKED",
-                    "truncated": False, "findings": []}
+                    "tracked_files": 0, "tracked_files_with_public_names_only": 0,
+                    "values_read": False, "truncated": False, "findings": []}
     rls_coverage = {"status": "NOT_CHECKED_IN_SCOPED_RUN", "findings": []}
     if selected is None:
         env_exposure = scan_env_exposure(root, tree.files)
@@ -474,7 +482,7 @@ def assess_project(target: Path, *, scope_paths: list[str] | None = None,
             "Only recognized files within the bounded scan were inspected; skipped/truncated work is incomplete.",
             "Test-code findings stay visible and are never automatically dismissed as fake secrets.",
             "Only a justified entry in .hybrid-ignore.json moves a finding to the suppressed list; it stays reported.",
-            "Private .env contents are never opened; tracking is read from the Git index and ignore rules only.",
+            "Private .env values are never read. A .env outside Git is not opened; of one that Git tracks, only variable names are read.",
             "Missing row-level security is inferred from Supabase SQL sources, not from the live database.",
             "Hygiene and performance indicators match text; an unreferenced file may still be used at run time.",
             "Performance indicators are opportunities to measure; nothing was timed or profiled.",

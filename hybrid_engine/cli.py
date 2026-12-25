@@ -14,13 +14,13 @@ from .audit import scan
 from .db_guard import scan_database
 from .assessment import assess_project, assessment_markdown
 from .project_audit import project_audit
-from .summary import TEXT as SUMMARY_TEXT, health_markdown, project_audit_markdown
+from .summary import TEXT as SUMMARY_TEXT, evidence_summary_markdown, health_markdown, project_audit_markdown
 from .archmap import map_brief, map_markdown
 from .health import record_history
 from .scaffold import MODES as NEW_MODES, STACKS as NEW_STACKS, new_project
 from .advisor import advise, advice_markdown, load_assessment
 from .advice_handoff import export_advice_package
-from .evidence_bridge import import_evidence, evidence_markdown
+from .evidence_bridge import import_evidence
 from .auto_executor import run_auto
 from .agent_bridge import prepare, submit
 from .github_adapter import GitHubClient, GitHubError, propose_changes, remote_audit
@@ -98,9 +98,11 @@ def unknown_command(name: str, known: list[str]) -> str:
 def target_problem(target: Path, lang: str) -> str | None:
     """Explain an unusable target in plain words, or return None when it is a folder."""
     text = str(target)
-    remote = re.match(r"(?i)(https?):/+(.+)", text) or re.match(r"(git@[^:]+:.+)", text)
-    if remote:  # Path() collapsed the double slash of a URL.
-        url = f"{remote.group(1)}://{remote.group(2)}" if remote.lastindex == 2 else text
+    # Path() collapsed the double slash of a URL, and on Windows it also turned the slashes around.
+    address = text.replace("\\", "/")
+    remote = re.match(r"(?i)(https?):/+(.+)", address) or re.match(r"(git@[^:]+:.+)", address)
+    if remote:
+        url = f"{remote.group(1)}://{remote.group(2)}" if remote.lastindex == 2 else address
         return (f"isto é um endereço, e este comando lê uma pasta do computador. Baixe o projeto com "
                 f"'git clone {url}' e informe a pasta criada." if lang == "pt" else
                 f"this is an address, and this command reads a local folder. Download the project with "
@@ -178,7 +180,19 @@ def markdown_report(report: dict, test: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def tolerant_output() -> None:
+    """A pipe on Windows uses a legacy code page: replace what it cannot show instead of crashing.
+
+    Files written with --output or --summary are always UTF-8 and are not affected.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        encoding = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
+        if encoding not in ("", "utf8") and hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    tolerant_output()
     parser = argparse.ArgumentParser(
         prog="hybrid", usage="hybrid COMANDO [opções]", description=help_text(),
         formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -269,6 +283,7 @@ def main(argv: list[str] | None = None) -> int:
     bridge.add_argument("--expected-sha")
     bridge.add_argument("--output", type=Path)
     bridge.add_argument("--format", choices=("json", "markdown"), default="json")
+    bridge.add_argument("--lang", choices=("pt", "en"), default="pt", help="Language of the Markdown summary")
 
     gh_audit = sub.add_parser("gh-audit", description="Read-only audit of an accessible GitHub repository")
     gh_audit.add_argument("--repo", required=True, help="owner/name")
@@ -457,7 +472,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             output = (advise(load_assessment(args.report)) if args.command == "advise" else
                       import_evidence(args.report, args.expected_sha))
-            rendered = ((advice_markdown(output) if args.command == "advise" else evidence_markdown(output)) if args.format == "markdown" else
+            rendered = ((advice_markdown(output) if args.command == "advise" else
+                         evidence_summary_markdown(output, args.lang)) if args.format == "markdown" else
                         json.dumps(output, ensure_ascii=False, indent=2) + "\n")
             if args.output:
                 destination = args.output.expanduser()
