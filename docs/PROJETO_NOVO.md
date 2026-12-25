@@ -1,4 +1,4 @@
-# Começar um projeto novo — v0.17.0
+# Começar um projeto novo — v0.17.1
 
 Para quem vai iniciar um projeto e quer que ele nasça organizado: segredos fora do Git, requisitos escritos, verificação automática e o Anjo da Guarda (Hybrid Guardian) desde o primeiro dia.
 

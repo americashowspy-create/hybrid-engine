@@ -1,6 +1,6 @@
 # Compatibilidade de agentes — Codex, ChatGPT, Claude Code e IDEs
 
-**Versão publicada na main: 0.17.0.** O Hybrid Engine é um protocolo e uma CLI Python
+**Versão publicada na main: 0.17.1.** O Hybrid Engine é um protocolo e uma CLI Python
 opcional; **não é um plugin embutido, um modelo de IA, nem uma autorização
 automática para acessar dados, executar comandos ou criar PRs**.
 

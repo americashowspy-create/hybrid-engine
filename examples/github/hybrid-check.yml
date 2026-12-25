@@ -1,6 +1,10 @@
 # Resumo do Hybrid Engine em cada PR: a nota de saúde e o que mudou em relação à branch base.
-# Só lê o projeto. Não reprova a PR, não executa o código do projeto e não usa segredos.
+# Só lê o projeto: não executa o código do projeto e não publica o site nem o aplicativo.
+# Não usa segredos do repositório. Usa só o token automático do GitHub, com escrita em PRs, para escrever o comentário.
+# Não reprova a PR: se um passo falhar, o check continua verde e o comentário diz qual passo falhou.
+# Se a falha for ao escrever o comentário, fica o comentário anterior, que mostra de qual commit é.
 # O resumo completo fica na página da execução; a nota entra como um comentário na PR.
+# Versão: a tag em HYBRID_REF. Para atualizar, troque a tag; para fixar de forma rígida, use o SHA do commit.
 name: Hybrid check
 
 on:
@@ -16,48 +20,99 @@ concurrency:
 jobs:
   resumo:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     continue-on-error: true
     permissions:
       contents: read
       pull-requests: write
     env:
-      HYBRID: hybrid
+      HYBRID: python -m hybrid_engine
       HYBRID_LANG: pt
+      HYBRID_REPO: https://github.com/americashowspy-create/hybrid-engine.git
+      HYBRID_REF: v0.17.1
+      # Sem isto, um arquivo do projeto com nome de módulo do Python (ex.: types.py) seria carregado no lugar do original.
+      # Só vale no Python 3.11 ou mais novo: não use uma versão menor no setup-python.
+      PYTHONSAFEPATH: "1"
     steps:
       - uses: actions/checkout@v5
+        id: codigo
+        continue-on-error: true
+        timeout-minutes: 3
         with:
           persist-credentials: false
           fetch-depth: 2
       - uses: actions/setup-python@v6
+        id: python
+        if: steps.codigo.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
         with:
           python-version: "3.12"
       - name: Preparar o Hybrid Engine
-        run: python -m pip install --quiet "git+https://github.com/americashowspy-create/hybrid-engine.git@v0.17.0"
+        id: preparar
+        if: steps.python.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          fonte="$RUNNER_TEMP/hybrid-engine-fonte"
+          git -c init.defaultBranch=main init --quiet "$fonte"
+          git -C "$fonte" fetch --quiet --depth 1 "$HYBRID_REPO" "$HYBRID_REF"
+          git -C "$fonte" checkout --quiet --detach FETCH_HEAD
+          mkdir -p "$RUNNER_TEMP/hybrid-engine"
+          cp -r "$fonte/hybrid_engine" "$RUNNER_TEMP/hybrid-engine/hybrid_engine"
+          echo "PYTHONPATH=$RUNNER_TEMP/hybrid-engine" >> "$GITHUB_ENV"
       - name: Nota da branch base
+        id: base
+        if: steps.preparar.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
         run: |
           git checkout --quiet --detach HEAD^1
           $HYBRID health . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base.json" > /dev/null
           cp "$RUNNER_TEMP/hybrid-base.json" "$RUNNER_TEMP/hybrid-base-copy.json"
           git checkout --quiet --detach "$GITHUB_SHA"
       - name: Resumo desta PR
+        id: nota
+        if: steps.base.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
         run: |
           $HYBRID health . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base.json" > "$RUNNER_TEMP/hybrid-health.md"
           $HYBRID check . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base-copy.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Comentar a nota na PR
         if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          NOTA: ${{ steps.nota.outcome }}
+          PASSOS: "codigo=${{ steps.codigo.outcome }} python=${{ steps.python.outcome }} preparar=${{ steps.preparar.outcome }} base=${{ steps.base.outcome }} nota=${{ steps.nota.outcome }}"
         run: |
           body="$RUNNER_TEMP/hybrid-comment.md"
+          falhou="um passo anterior"
+          for passo in $PASSOS; do
+            case "$passo" in
+              codigo=failure) falhou="baixar o código da PR"; break ;;
+              python=failure) falhou="preparar o Python"; break ;;
+              preparar=failure) falhou="baixar o Hybrid Engine"; break ;;
+              base=failure) falhou="calcular a nota da branch base"; break ;;
+              nota=failure) falhou="calcular a nota desta PR"; break ;;
+            esac
+          done
           {
             echo "<!-- hybrid-check -->"
             echo "### Hybrid check: nota desta PR comparada com a branch base"
             echo
-            cat "$RUNNER_TEMP/hybrid-health.md"
-            echo "Resumo completo: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+            if [ "$NOTA" = "success" ] && [ -s "$RUNNER_TEMP/hybrid-health.md" ]; then
+              cat "$RUNNER_TEMP/hybrid-health.md"
+            else
+              echo "**A nota não pôde ser calculada nesta execução.** Falhou: $falhou. Isso não reprova a PR."
+              echo
+            fi
+            echo "Commit \`${COMMIT:0:7}\` · Resumo completo: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
           } > "$body"
           existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- hybrid-check -->"))) | .id' | head -n 1)
