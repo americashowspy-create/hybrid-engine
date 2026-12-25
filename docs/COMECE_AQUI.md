@@ -1,4 +1,4 @@
-# Comece aqui — Hybrid Engine v0.17.0
+# Comece aqui — Hybrid Engine v0.17.1
 
 Guia para quem quer testar o Hybrid Engine público **sem precisar entender a implementação em Python**.
 

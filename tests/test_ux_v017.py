@@ -3,6 +3,7 @@
 Runs on Linux, macOS and native Windows. Credential-shaped values are assembled at
 run time from harmless parts, so no secret-looking literal lives in this file.
 """
+import re
 import contextlib
 import io
 import json
@@ -556,7 +557,9 @@ class PrSummaryWorkflowTests(Case):
         for lang in ("pt", "en"):
             text = pr_summary_workflow(lang)
             with self.subTest(lang=lang):
-                self.assertIn(f'hybrid-engine.git@v{__version__}"', text)
+                self.assertIn(f"HYBRID_REF: v{__version__}\n", text)
+                self.assertNotIn("pip install", text)
+                self.assertIn('PYTHONSAFEPATH: "1"', text)
                 self.assertIn("on:\n  pull_request:\n", text)
                 self.assertNotIn("pull_request_target", text)
                 self.assertNotIn("${{ secrets", text)
@@ -568,7 +571,20 @@ class PrSummaryWorkflowTests(Case):
                 self.assertIn(f'--lang "$HYBRID_LANG"', text)
                 self.assertNotIn("__", text)
         self.assertIn("HYBRID: python -m hybrid_engine", pr_summary_workflow("pt", from_checkout=True))
-        self.assertNotIn("pip install", pr_summary_workflow("pt", from_checkout=True))
+        self.assertNotIn("HYBRID_REF", pr_summary_workflow("pt", from_checkout=True))
+
+    def test_every_step_tolerates_its_own_failure(self):
+        for text in (pr_summary_workflow("pt"), pr_summary_workflow("en"),
+                     pr_summary_workflow("pt", from_checkout=True)):
+            steps = text.split("    steps:\n", 1)[1].split("\n      - ")
+            self.assertEqual(len(steps), 6)
+            for step in steps:
+                self.assertIn("\n        continue-on-error: true\n", step)
+                self.assertIn("\n        timeout-minutes: ", step)
+            self.assertIn("COMMIT: ${{ github.event.pull_request.head.sha }}", steps[-1])
+
+    def test_english_template_is_fully_translated(self):
+        self.assertIsNone(re.search(r"[À-ÿ]", pr_summary_workflow("en")))
 
     def test_new_project_receives_the_summary_workflow(self):
         target = Path(self.tmp.name) / "novo"

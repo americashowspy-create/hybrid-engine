@@ -169,7 +169,7 @@ A verificação automática exige que `HANDOFF.md` e `CURRENT_STATE.md` **sejam 
 
 ## E. Validar no Hybrid Engine e controlar instalação externa
 
-O Guardian **0.16.0** acompanha o Hybrid Engine v0.17.0 sem mudanças: projetos que já estão no Guardian 0.16.0 não precisam atualizar. No Windows nativo o Guardian ainda não foi adaptado (codificação e fim de linha dos arquivos); use o WSL para ele. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
+O Guardian **0.16.0** acompanha o Hybrid Engine v0.17.1 sem mudanças: projetos que já estão no Guardian 0.16.0 não precisam atualizar. No Windows nativo o Guardian ainda não foi adaptado (codificação e fim de linha dos arquivos); use o WSL para ele. Ele não é instalado automaticamente nos demais projetos. Para validar o framework na sua máquina, execute na raiz do Hybrid Engine:
 
 ```bash
 python3 -m unittest discover -s tests -v

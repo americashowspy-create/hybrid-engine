@@ -368,11 +368,13 @@ NEXT_STEPS = {
 }
 
 
-PR_SUMMARY = {
-    "pt": """# Resumo do Hybrid Engine em cada PR: a nota de saúde e o que mudou em relação à branch base.
-# Só lê o projeto. Não reprova a PR, não executa o código do projeto e não usa segredos.
+PR_SUMMARY = """# Resumo do Hybrid Engine em cada PR: a nota de saúde e o que mudou em relação à branch base.
+# Só lê o projeto: não executa o código do projeto e não publica o site nem o aplicativo.
+# Não usa segredos do repositório. Usa só o token automático do GitHub, com escrita em PRs, para escrever o comentário.
+# Não reprova a PR: se um passo falhar, o check continua verde e o comentário diz qual passo falhou.
+# Se a falha for ao escrever o comentário, fica o comentário anterior, que mostra de qual commit é.
 # O resumo completo fica na página da execução; a nota entra como um comentário na PR.
-name: Hybrid check
+__VERSION_NOTE__name: Hybrid check
 
 on:
   pull_request:
@@ -387,48 +389,91 @@ concurrency:
 jobs:
   resumo:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     continue-on-error: true
     permissions:
       contents: read
       pull-requests: write
     env:
-      HYBRID: __RUN__
+      HYBRID: python -m hybrid_engine
       HYBRID_LANG: __LANG__
+__SOURCE_ENV__      # Sem isto, um arquivo do projeto com nome de módulo do Python (ex.: types.py) seria carregado no lugar do original.
+      # Só vale no Python 3.11 ou mais novo: não use uma versão menor no setup-python.
+      PYTHONSAFEPATH: "1"
     steps:
       - uses: actions/checkout@v5
+        id: codigo
+        continue-on-error: true
+        timeout-minutes: 3
         with:
           persist-credentials: false
           fetch-depth: 2
       - uses: actions/setup-python@v6
+        id: python
+        if: steps.codigo.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 3
         with:
           python-version: "3.12"
       - name: Preparar o Hybrid Engine
-        run: __INSTALL__
+        id: preparar
+        if: steps.python.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+__INSTALL__          echo "PYTHONPATH=$RUNNER_TEMP/hybrid-engine" >> "$GITHUB_ENV"
       - name: Nota da branch base
+        id: base
+        if: steps.preparar.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
         run: |
           git checkout --quiet --detach HEAD^1
           $HYBRID health . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base.json" > /dev/null
           cp "$RUNNER_TEMP/hybrid-base.json" "$RUNNER_TEMP/hybrid-base-copy.json"
           git checkout --quiet --detach "$GITHUB_SHA"
       - name: Resumo desta PR
+        id: nota
+        if: steps.base.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
         run: |
           $HYBRID health . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base.json" > "$RUNNER_TEMP/hybrid-health.md"
           $HYBRID check . --lang "$HYBRID_LANG" --history "$RUNNER_TEMP/hybrid-base-copy.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Comentar a nota na PR
         if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 2
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          NOTA: ${{ steps.nota.outcome }}
+          PASSOS: "codigo=${{ steps.codigo.outcome }} python=${{ steps.python.outcome }} preparar=${{ steps.preparar.outcome }} base=${{ steps.base.outcome }} nota=${{ steps.nota.outcome }}"
         run: |
           body="$RUNNER_TEMP/hybrid-comment.md"
+          falhou="um passo anterior"
+          for passo in $PASSOS; do
+            case "$passo" in
+              codigo=failure) falhou="baixar o código da PR"; break ;;
+              python=failure) falhou="preparar o Python"; break ;;
+              preparar=failure) falhou="baixar o Hybrid Engine"; break ;;
+              base=failure) falhou="calcular a nota da branch base"; break ;;
+              nota=failure) falhou="calcular a nota desta PR"; break ;;
+            esac
+          done
           {
             echo "<!-- hybrid-check -->"
-            echo "__COMMENT_TITLE__"
+            echo "### Hybrid check: nota desta PR comparada com a branch base"
             echo
-            cat "$RUNNER_TEMP/hybrid-health.md"
-            echo "__COMMENT_LINK__: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
+            if [ "$NOTA" = "success" ] && [ -s "$RUNNER_TEMP/hybrid-health.md" ]; then
+              cat "$RUNNER_TEMP/hybrid-health.md"
+            else
+              echo "**A nota não pôde ser calculada nesta execução.** Falhou: $falhou. Isso não reprova a PR."
+              echo
+            fi
+            echo "Commit \\`${COMMIT:0:7}\\` · Resumo completo: $GITHUB_SERVER_URL/$REPO/actions/runs/$GITHUB_RUN_ID"
           } > "$body"
           existing=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \\
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- hybrid-check -->"))) | .id' | head -n 1)
@@ -437,43 +482,85 @@ jobs:
           else
             gh api --method POST "repos/$REPO/issues/$PR/comments" -F body=@"$body" > /dev/null
           fi
-""",
+"""
+PR_SUMMARY_EN = (
+    ('# Resumo do Hybrid Engine em cada PR: a nota de saúde e o que mudou em relação à branch base.',
+     '# Hybrid Engine summary on every PR: the health score and what changed against the base branch.'),
+    ('# Só lê o projeto: não executa o código do projeto e não publica o site nem o aplicativo.',
+     '# Read-only: it runs no project code and deploys nothing.'),
+    ('# Não usa segredos do repositório. Usa só o token automático do GitHub, com escrita em PRs, para escrever o comentário.',
+     '# It uses no repository secrets, only the automatic GitHub token, with write access to PRs, to post the comment.'),
+    ('# Não reprova a PR: se um passo falhar, o check continua verde e o comentário diz qual passo falhou.',
+     '# It never fails the PR: if a step fails, the check stays green and the comment names the step.'),
+    ('# Se a falha for ao escrever o comentário, fica o comentário anterior, que mostra de qual commit é.',
+     '# If posting the comment is what fails, the previous comment stays and shows its own commit.'),
+    ('# O resumo completo fica na página da execução; a nota entra como um comentário na PR.',
+     '# The full summary is on the run page; the score is posted as one PR comment.'),
+    ('# Sem isto, um arquivo do projeto com nome de módulo do Python (ex.: types.py) seria carregado no lugar do original.',
+     '# Without this, a project file named like a Python module (e.g. types.py) would be loaded instead of the original.'),
+    ('# Só vale no Python 3.11 ou mais novo: não use uma versão menor no setup-python.',
+     '# Needs Python 3.11 or newer: do not ask setup-python for an older one.'),
+    ('  resumo:',
+     '  summary:'),
+    ('Preparar o Hybrid Engine',
+     'Set up Hybrid Engine'),
+    ('Nota da branch base',
+     'Score of the base branch'),
+    ('Resumo desta PR',
+     'Summary of this PR'),
+    ('Comentar a nota na PR',
+     'Post the score on the PR'),
+    ('falhou="um passo anterior"',
+     'falhou="an earlier step"'),
+    ('"baixar o código da PR"',
+     '"downloading the PR code"'),
+    ('"preparar o Python"',
+     '"setting up Python"'),
+    ('"baixar o Hybrid Engine"',
+     '"downloading Hybrid Engine"'),
+    ('"calcular a nota da branch base"',
+     '"scoring the base branch"'),
+    ('"calcular a nota desta PR"',
+     '"scoring this PR"'),
+    ('### Hybrid check: nota desta PR comparada com a branch base',
+     "### Hybrid check: this PR's score compared with the base branch"),
+    ('**A nota não pôde ser calculada nesta execução.** Falhou: $falhou. Isso não reprova a PR.',
+     '**The score could not be calculated in this run.** Failed: $falhou. This does not fail the PR.'),
+    ('Resumo completo:',
+     'Full summary:'),
+)
+REPO_URL = "https://github.com/americashowspy-create/hybrid-engine.git"
+PR_SUMMARY_VERSION = {
+    "pt": "# Versão: a tag em HYBRID_REF. Para atualizar, troque a tag; para fixar de forma rígida, use o SHA do commit.\n",
+    "en": "# Version: the tag in HYBRID_REF. Change it to update; use a commit SHA to pin it strictly.\n",
 }
-PR_SUMMARY["en"] = (PR_SUMMARY["pt"]
-                    .replace("# Resumo do Hybrid Engine em cada PR: a nota de saúde e o que mudou em relação à branch base.",
-                             "# Hybrid Engine summary on every PR: the health score and what changed against the base branch.")
-                    .replace("# Só lê o projeto. Não reprova a PR, não executa o código do projeto e não usa segredos.",
-                             "# Read-only. It never fails the PR, runs no project code and uses no secrets.")
-                    .replace("# O resumo completo fica na página da execução; a nota entra como um comentário na PR.",
-                             "# The full summary is on the run page; the score is posted as one PR comment.")
-                    .replace("  resumo:", "  summary:")
-                    .replace("Preparar o Hybrid Engine", "Set up Hybrid Engine")
-                    .replace("Nota da branch base", "Score of the base branch")
-                    .replace("Resumo desta PR", "Summary of this PR")
-                    .replace("Comentar a nota na PR", "Post the score on the PR"))
-PR_SUMMARY_WORDS = {
-    "pt": ("### Hybrid check: nota desta PR comparada com a branch base", "Resumo completo"),
-    "en": ("### Hybrid check: this PR's score compared with the base branch", "Full summary"),
-}
-PACKAGE_URL = "git+https://github.com/americashowspy-create/hybrid-engine.git"
+PR_SUMMARY_FETCH = """          fonte="$RUNNER_TEMP/hybrid-engine-fonte"
+          git -c init.defaultBranch=main init --quiet "$fonte"
+          git -C "$fonte" fetch --quiet --depth 1 "$HYBRID_REPO" "$HYBRID_REF"
+          git -C "$fonte" checkout --quiet --detach FETCH_HEAD
+          mkdir -p "$RUNNER_TEMP/hybrid-engine"
+          cp -r "$fonte/hybrid_engine" "$RUNNER_TEMP/hybrid-engine/hybrid_engine"
+"""
+PR_SUMMARY_COPY = """          mkdir -p "$RUNNER_TEMP/hybrid-engine"
+          cp -r hybrid_engine "$RUNNER_TEMP/hybrid-engine/hybrid_engine"
+"""
 
 
 def pr_summary_workflow(lang: str = "pt", *, from_checkout: bool = False) -> str:
     """Workflow that shows the health score, and its change against the base branch, on every PR.
 
-    Target projects install the released tag of this version. ``from_checkout`` is for this
-    repository itself, which audits a PR with the code that PR carries.
+    Target projects fetch the released tag of this version, without pip. ``from_checkout`` is
+    for this repository itself, which audits a PR with the code that PR carries.
     """
-    title, link = PR_SUMMARY_WORDS[lang]
-    if from_checkout:
-        run = "python -m hybrid_engine"
-        install = ('|\n          cp -r hybrid_engine "$RUNNER_TEMP/hybrid_engine"\n'
-                   '          echo "PYTHONPATH=$RUNNER_TEMP" >> "$GITHUB_ENV"')
-    else:
-        run = "hybrid"
-        install = f'python -m pip install --quiet "{PACKAGE_URL}@v{__version__}"'
-    return (PR_SUMMARY[lang].replace("__RUN__", run).replace("__LANG__", lang).replace("__INSTALL__", install)
-            .replace("__COMMENT_TITLE__", title).replace("__COMMENT_LINK__", link))
+    text = PR_SUMMARY
+    if lang == "en":
+        for original, translated in PR_SUMMARY_EN:
+            text = text.replace(original, translated)
+    source = f"      HYBRID_REPO: {REPO_URL}\n      HYBRID_REF: v{__version__}\n"
+    return (text.replace("__VERSION_NOTE__", "" if from_checkout else PR_SUMMARY_VERSION[lang])
+            .replace("__SOURCE_ENV__", "" if from_checkout else source)
+            .replace("__INSTALL__", PR_SUMMARY_COPY if from_checkout else PR_SUMMARY_FETCH)
+            .replace("__LANG__", lang))
 
 
 def _files(name: str, stack: str, mode: str, lang: str) -> dict[str, str]:

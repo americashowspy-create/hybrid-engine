@@ -4,7 +4,7 @@
 
 O Hybrid Engine lê o código do projeto e mostra credenciais expostas, riscos no banco, código arriscado, arquivos sem uso e sinais de lentidão, em ordem de prioridade. Também traz um protocolo para que agentes de IA (Claude Code, Codex, ChatGPT, IDEs) façam auditorias e correções com evidências e com a sua autorização.
 
-Versão `0.17.0` · Python 3.11+ · sem dependências · Licença [MIT](LICENSE) · [English](docs/README_EN.md)
+Versão `0.17.1` · Python 3.11+ · sem dependências · Licença [MIT](LICENSE) · [English](docs/README_EN.md)
 
 ## 🚀 Comece agora
 

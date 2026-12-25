@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.17.1] — Correções no modelo da nota em cada PR
+
+Só o workflow `hybrid-check.yml` muda (o exemplo, o que `hybrid new` cria e o deste repositório).
+As auditorias e o Guardian (0.16.0) são os mesmos.
+
+- **Falha não deixa mais o check vermelho.** Cada passo tolera a própria falha, e o comentário
+  diz qual passo falhou. Antes ficava o comentário antigo, sem aviso.
+- **Sem pip.** O Hybrid Engine é buscado direto da tag, sem baixar nada do PyPI.
+- **Arquivo do projeto não é carregado por engano.** Um `types.py` na raiz, por exemplo, seria
+  executado no lugar do módulo do Python; `PYTHONSAFEPATH` impede isso.
+- **O comentário mostra o commit** a que a nota se refere.
+- **Cabeçalho mais preciso** sobre o token automático do GitHub.
+
+Quem já copiou o arquivo da v0.17.0 deve copiá-lo de novo.
+
 ## [0.17.0] — Experiência de uso: resumo mais claro, alerta do `.env` calibrado, Windows e nota em cada PR
 
 Nenhuma regra de detecção foi removida. O JSON só ganhou campos novos.
