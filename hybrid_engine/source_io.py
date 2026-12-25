@@ -8,6 +8,11 @@ from pathlib import Path
 MAX_RELATIVE_PATH_CHARS = 1024
 
 
+def safe_reads_available() -> bool:
+    """Native Windows has neither no-follow opens nor directory descriptors."""
+    return hasattr(os, 'O_NOFOLLOW') and os.open in os.supports_dir_fd
+
+
 def read_source(root: Path, relative: str, limit: int) -> bytes:
     """Open beneath a trusted root with descriptor-relative, no-follow reads.
 
@@ -53,7 +58,7 @@ def open_directory(root: Path, relative: str = '') -> int:
     parts = Path(relative).parts
     if Path(relative).is_absolute() or any(part == '..' for part in parts):
         raise ValueError('Expected relative directory')
-    if not hasattr(os, 'O_NOFOLLOW') or os.open not in os.supports_dir_fd:
+    if not safe_reads_available():
         raise OSError('Safe descriptor-relative reads are unavailable on this platform')
     descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
